@@ -6,6 +6,10 @@
 **Version:** 1.0  
 **Domain:** Edge AI, IoT, Distributed Systems, Emergency Response Infrastructure
 
+[![Watch the SmartEVP+ demo](Docs/demo-cover.jpg)](https://jayeshrl.vercel.app/demos/smartevp.mp4)
+
+[Watch the 84-second demo](https://jayeshrl.vercel.app/demos/smartevp.mp4). The drive, traffic light and paramedic notes in it are simulated.
+
 ---
 
 ## Abstract
