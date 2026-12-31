@@ -5,19 +5,25 @@ import { Suspense } from "react"
 import { ConsoleHeader } from "@/components/console/console-header"
 import { HospitalView } from "@/components/dashboard/views/hospital-view"
 import { useSocket } from "@/hooks/use-socket"
+import { distanceMeters } from "@/lib/utils"
 
 function HospitalReadinessContent() {
   const {
     brief,
     transcript,
     case: activeCase,
-    distance,
+    gps,
     connected,
     caseStatus,
     etaSeconds,
     selectedHospital,
     hospitalRecommendation,
   } = useSocket()
+
+  const distance =
+    gps && selectedHospital?.lat
+      ? distanceMeters(gps, selectedHospital)
+      : null
 
   return (
     <div className="min-h-screen bg-bg text-text">

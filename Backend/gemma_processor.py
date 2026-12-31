@@ -6,6 +6,7 @@ import time
 
 import requests
 
+from claude_provider import ask_claude_json
 from config import Config
 
 logger = logging.getLogger("SmartEVP.Gemma")
@@ -66,6 +67,13 @@ def brief_with_note(note: str):
     fallback = copy.deepcopy(FALLBACK_BRIEF)
     fallback["notes"] = note
     return fallback
+
+
+def call_claude(transcript: str):
+    result = ask_claude_json(f"{SYSTEM_PROMPT}\n\nParamedic Transcript: {transcript}")
+    if result is not None:
+        result.setdefault("eta", 300)
+    return result
 
 
 def call_ollama(transcript: str):
@@ -163,11 +171,11 @@ def call_gemini(transcript: str):
 
 
 def generate_medical_brief(transcript):
-    """Try Ollama first (gpt-oss:120b-cloud), then Gemini, then hardcoded fallback."""
+    """Try Claude (if enabled), then Ollama, then Gemini, then the hardcoded fallback."""
     last_error = None
 
     # Primary: Ollama cloud model — fast, no external rate limits
-    for provider_name, provider in (("Ollama", call_ollama), ("Gemini", call_gemini)):
+    for provider_name, provider in (("Claude", call_claude), ("Ollama", call_ollama), ("Gemini", call_gemini)):
         try:
             result = provider(transcript)
             if result is not None:

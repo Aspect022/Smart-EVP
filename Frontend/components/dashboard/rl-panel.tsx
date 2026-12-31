@@ -112,9 +112,9 @@ export function RlPanel({ rlDecision, trafficDensity, onDensityChange, connected
       </div>
 
       {/* Decision comparison */}
-      <div className="grid grid-cols-2 border-t border-border">
+      <div className="grid grid-cols-1 border-t border-border">
         {/* RL Decision */}
-        <div className="px-4 py-3 border-r border-border">
+        <div className="px-4 py-3 border-b border-border">
           <div className="text-[10px] font-mono uppercase tracking-widest text-cyan mb-2">
             RL Decision
           </div>

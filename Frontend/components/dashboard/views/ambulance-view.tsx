@@ -86,6 +86,7 @@ export function AmbulanceView({
             intersectionCoords={intersectionCoords}
             activeCase={activeCase}
             caseStatus={caseStatus}
+            triggerDistance={rlDecision?.trigger_distance_m}
           />
         </div>
 

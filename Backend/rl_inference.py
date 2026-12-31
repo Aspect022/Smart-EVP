@@ -189,7 +189,8 @@ def on_message(client, userdata, msg):
             if lat is not None and lng is not None:
                 if rl_state["prev_lat"] is not None and rl_state["prev_gps_ts"] is not None:
                     dt = now - rl_state["prev_gps_ts"]
-                    speed = estimate_speed_from_gps(
+                    # Prefer the speed the GPS unit reports over one derived from positions
+                    speed = payload.get("speed") or estimate_speed_from_gps(
                         lat, lng,
                         rl_state["prev_lat"], rl_state["prev_lng"],
                         dt

@@ -15,6 +15,7 @@ import requests
 import time
 from typing import Optional
 
+from claude_provider import ask_claude_json
 from config import Config
 
 logger = logging.getLogger("SmartEVP.HospitalSelector")
@@ -170,7 +171,7 @@ def _build_ranking_prompt(case_data: dict, hospitals: list) -> str:
     complaint = case_data.get("complaint", "Unknown emergency")
     severity  = case_data.get("severity", "CRITICAL")
     hospital_list = "\n".join([
-        f"- {h['name']} ({h['short_name']}): {h['distance_km']}km away, "
+        f"- [{h['id']}] {h['name']} ({h['short_name']}): {h['distance_km']}km away, "
         f"specialties: {', '.join(h['specialties'][:3])}, "
         f"ICU beds: {h['beds_icu']}, trauma: {h['trauma_center']}, type: {h['type']}"
         for h in hospitals[:6]  # limit to nearest 6
@@ -186,7 +187,7 @@ AVAILABLE HOSPITALS (sorted by distance from patient):
 {hospital_list}
 
 INSTRUCTIONS:
-Rank ALL listed hospitals from most suitable (#1) to least suitable. For each hospital, provide:
+Rank ALL listed hospitals from most suitable (#1) to least suitable. Copy each id exactly as given in brackets. For each hospital, provide:
 1. A suitability score from 0–100
 2. One-line reasoning (≤15 words)
 3. Whether it is "RECOMMENDED" or "ALTERNATE"
@@ -331,23 +332,19 @@ def select_best_hospital(patient_lat: float, patient_lng: float, case_data: dict
 
         prompt = _build_ranking_prompt(case_data, nearby)
 
-        # Try Gemini first, then Gemma, then rule-based
+        # Try Claude (if enabled), then Gemini, then Gemma, then rule-based
         ai_result = None
         model_used = "rule-based"
 
-        ai_result = _rank_with_gemini(prompt)
-        if ai_result:
-            model_used = "gemini"
-            logger.info(f"Hospital ranking by Gemini: top pick = {ai_result['ranked_hospitals'][0]['short_name']}")
+        for name, rank in (("claude", ask_claude_json), ("gemini", _rank_with_gemini), ("gemma", _rank_with_gemma)):
+            ai_result = rank(prompt)
+            if ai_result and ai_result.get("ranked_hospitals"):
+                model_used = name
+                break
         else:
-            ai_result = _rank_with_gemma(prompt)
-            if ai_result:
-                model_used = "gemma"
-                logger.info(f"Hospital ranking by Gemma: top pick = {ai_result['ranked_hospitals'][0]['short_name']}")
-            else:
-                ai_result = _rule_based_rank(nearby, case_data)
-                model_used = "rule-based"
-                logger.info(f"Hospital ranking by rules: top pick = {ai_result['ranked_hospitals'][0]['short_name']}")
+            ai_result = _rule_based_rank(nearby, case_data)
+
+        logger.info(f"Hospital ranking by {model_used}: top pick = {ai_result['ranked_hospitals'][0]['short_name']}")
 
         # Merge AI scores back with full hospital data
         ranked_ids = {r["id"]: r for r in ai_result.get("ranked_hospitals", [])}

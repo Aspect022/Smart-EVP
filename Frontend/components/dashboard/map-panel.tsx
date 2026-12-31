@@ -28,6 +28,7 @@ interface MapPanelProps {
   selectedAmbulanceId?: string
   activeCase?: any
   caseStatus?: string
+  triggerDistance?: number
 }
 
 const DEFAULT_INTERSECTION = { lat: 12.9716, lng: 77.5946 }
@@ -52,26 +53,6 @@ function resolveAmbulances(gpsData: GPSData | null, ambulances?: TrackedAmbulanc
     status: "Live route feed",
     isLive: true,
   }]
-}
-
-function createSignalPoints(
-  start: { lat: number; lng: number } | null,
-  end: { lat: number; lng: number },
-  progress: number,
-) {
-  if (!start) return []
-
-  return [0.2, 0.5, 0.8].map((fraction) => {
-    let state: "RED" | "AMBER" | "GREEN" = "RED"
-    if (progress >= fraction + 0.12) state = "GREEN"
-    else if (progress >= fraction - 0.08) state = "AMBER"
-
-    return {
-      lat: start.lat + (end.lat - start.lat) * fraction,
-      lng: start.lng + (end.lng - start.lng) * fraction,
-      state,
-    }
-  })
 }
 
 function getDestination(activeCase: any, fallback: { lat: number; lng: number }, caseStatus?: string) {
@@ -157,19 +138,6 @@ function buildSignalMarkerHtml(color: string, state: "RED" | "AMBER" | "GREEN") 
   `
 }
 
-function buildGuidePath(
-  start: { lat: number; lng: number } | null,
-  end: { lat: number; lng: number },
-  viaPoints: Array<{ lat: number; lng: number }>,
-) {
-  if (!start) return []
-  return [
-    [start.lat, start.lng],
-    ...viaPoints.map((point) => [point.lat, point.lng]),
-    [end.lat, end.lng],
-  ]
-}
-
 function getDistanceMeters(a: { lat: number; lng: number } | null, b: { lat: number; lng: number }) {
   if (!a) return null
   const R = 6371000
@@ -191,6 +159,7 @@ export function MapPanel({
   selectedAmbulanceId,
   activeCase,
   caseStatus,
+  triggerDistance = PREEMPTION_RADIUS,
 }: MapPanelProps) {
   const mapRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<any>(null)
@@ -232,18 +201,20 @@ export function MapPanel({
 
     return Math.min(Math.max((totalDistance - remainingDistance) / totalDistance, 0), 1)
   }, [destination.showSignals, hospitalCoords, patientCoords, selectedCoords])
+  // The one junction the system controls.
   const signalPoints = useMemo(
-    () => (destination.showSignals ? createSignalPoints(patientCoords, destination.coords, hospitalLegProgress) : []),
-    [destination, hospitalLegProgress, patientCoords],
+    () => (activeCase ? [{ ...intersectionCoords, state: signalState }] : []),
+    [activeCase, intersectionCoords, signalState],
   )
   const distanceToTarget = useMemo(
     () => getDistanceMeters(selectedCoords, destination.coords),
     [selectedCoords, destination],
   )
-  const guidePath = useMemo(
-    () => buildGuidePath(selectedCoords, destination.coords, signalPoints),
-    [destination.coords, selectedCoords, signalPoints],
-  )
+  const guidePath = useMemo<[number, number][]>(() => {
+    if (!selectedCoords || !activeCase) return []
+    const route = destination.showSignals ? activeCase.hospitalRoute : activeCase.patientRoute
+    return route ?? [[selectedCoords.lat, selectedCoords.lng], [destination.coords.lat, destination.coords.lng]]
+  }, [activeCase, destination, selectedCoords])
 
   useEffect(() => {
     if (!gpsData) return
@@ -365,11 +336,13 @@ export function MapPanel({
 
     const signalColor = getSignalColor(signalState)
 
-    preemptionCircleRef.current.setLatLng([destination.coords.lat, destination.coords.lng])
+    preemptionCircleRef.current.setLatLng([intersectionCoords.lat, intersectionCoords.lng])
+    preemptionCircleRef.current.setRadius(triggerDistance)
     preemptionCircleRef.current.setStyle({
       color: signalColor,
       fillColor: signalColor,
-      fillOpacity: destination.showSignals ? (signalState === "GREEN" ? 0.1 : 0.05) : 0.02,
+      opacity: activeCase ? 1 : 0,
+      fillOpacity: activeCase ? (signalState === "GREEN" ? 0.2 : 0.08) : 0,
     })
 
     const destinationIcon = L.divIcon({
@@ -403,7 +376,7 @@ export function MapPanel({
         routePoints.map(([lat, lng]) => [lat, lng]),
       )
     }
-  }, [destination, guidePath, signalPoints, signalState, routePoints])
+  }, [activeCase, destination, guidePath, intersectionCoords, signalPoints, signalState, routePoints, triggerDistance])
 
   useEffect(() => {
     const L = leafletRef.current
@@ -424,7 +397,7 @@ export function MapPanel({
       const bg = selected ? "#ff5a36" : ambulance.isLive ? "#dc2626" : "#7c3aed"
       const markerIcon = L.divIcon({
         html: buildNodeMarkerHtml("A", bg),
-        className: "smartevp-map-icon",
+        className: "smartevp-map-icon smartevp-ambulance",
         iconSize: [selected ? 46 : 38, selected ? 46 : 38],
         iconAnchor: [selected ? 23 : 19, selected ? 23 : 19],
       })
@@ -449,21 +422,26 @@ export function MapPanel({
       selectedAmbulanceId ?? "default",
       destination.label,
       caseStatus ?? "CALL_RECEIVED",
+      guidePath.length,
     ].join(":")
 
     if (lastViewKeyRef.current === viewKey) return
     lastViewKeyRef.current = viewKey
 
+    // Show the whole leg, clear of the info cards along the top.
     const bounds = [
       [selectedCoords.lat, selectedCoords.lng],
       [destination.coords.lat, destination.coords.lng],
+      ...guidePath,
     ]
 
+    const short = map.getSize().y < 400
     map.fitBounds(bounds, {
-      padding: [48, 48],
+      paddingTopLeft: short ? [310, 24] : [40, 190],
+      paddingBottomRight: short ? [250, 24] : [40, 32],
       animate: false,
     })
-  }, [activeCase?.id, caseStatus, destination.coords.lat, destination.coords.lng, destination.label, selectedAmbulanceId])
+  }, [activeCase?.id, caseStatus, destination.coords.lat, destination.coords.lng, destination.label, selectedAmbulanceId, Boolean(selectedCoords), guidePath.length])
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-sm border border-border bg-[#dbeafe]">

@@ -10,7 +10,7 @@ class Config:
     MQTT_PORT = 1883
     
     # ── Flask / SocketIO ───────────────────────────────────────────
-    FLASK_HOST = "0.0.0.0"
+    FLASK_HOST = os.environ.get("FLASK_HOST", "0.0.0.0")
     FLASK_PORT = 8080
     
     # ── GPS Target (Intersection) ──────────────────────────────────

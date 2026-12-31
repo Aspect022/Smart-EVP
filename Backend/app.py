@@ -16,6 +16,7 @@ New in EdgeIQ Edition:
 import os
 import json
 import logging
+import math
 import threading
 import time
 
@@ -27,7 +28,7 @@ from flask_cors import CORS
 
 from config import Config
 from audit_log import log_event, init_db
-from gps_replay import replay_route
+from demo_route import eta_seconds, load_route, plan_drive
 
 # ── Optional Imports (graceful degradation) ───────────────────────────────
 try:
@@ -310,29 +311,80 @@ def send_expo_dispatch_notifications(case_payload):
         logger.error("Failed to send Expo push notification: %s", error)
 
 
-def replay_demo_route(route_filename, hz):
-    route_file = os.path.join(Config.BASE_DIR, route_filename)
-    if not os.path.exists(route_file):
-        logger.warning("Route file missing: %s", route_file)
-        return
-    replay_route(route_file, f"http://localhost:{Config.FLASK_PORT}/gps", hz)
+PATIENT = (12.9896, 77.5925)
+AMBULANCE_START = (13.0045, 77.5790)
+JUNCTION = (Config.TARGET_LAT, Config.TARGET_LNG)
+STEP_SECONDS = 0.5
+demo_run = 0
+
+
+def new_demo_case():
+    return {
+        "id": f"C{int(time.time() % 10000):04d}",
+        "severity": "CRITICAL",
+        "location": "Vasanth Nagar, Bengaluru",
+        "complaint": "Heart attack patient, chest pain, unconscious",
+        "ambulanceId": "AMB-001",
+        "patientCoords": {"lat": PATIENT[0], "lng": PATIENT[1]},
+        "patientRoute": load_route("to_patient", AMBULANCE_START, PATIENT),
+        "timestamp": int(time.time() * 1000),
+    }
+
+
+def drive(route, seconds, run):
+    """Feed simulated GPS along a route. Stops when a newer demo starts."""
+    steps = int(seconds / STEP_SECONDS)
+    for i, (lat, lng, metres_left) in enumerate(plan_drive(route, steps, JUNCTION)):
+        if run != demo_run:
+            return
+        speed = 22 if i < 4 or i > steps - 4 else round(38 + 5 * math.sin(i / 6))
+        mqtt_client.publish("smartevp/ambulance/gps", json.dumps({
+            "lat": lat, "lng": lng, "speed": speed, "id": "AMB-001", "ts": int(time.time() * 1000),
+        }))
+        system_state["eta_seconds"] = eta_seconds(metres_left)
+        socketio.emit("eta_update", {"etaSeconds": system_state["eta_seconds"]})
+        time.sleep(STEP_SECONDS)
+
+
+def send_case_to_hospital():
+    """Point the active case at the selected hospital and return the route there."""
+    hospital = system_state.get("selected_hospital")
+    if not hospital or not hospital.get("lat"):
+        hospital = {"id": "H001", "lat": 12.9318, "lng": 77.6177}
+    end = (hospital["lat"], hospital["lng"])
+    route = load_route(hospital["id"], PATIENT, end)
+    system_state["case"] = {
+        **(system_state["case"] or {}),
+        "hospitalCoords": {"lat": end[0], "lng": end[1]},
+        "hospitalRoute": route,
+    }
+    socketio.emit("case_update", system_state["case"])
+    return route
 
 
 def run_demo_journey():
-    set_case_status("DISPATCHED", 120)
-    time.sleep(2)
+    global demo_run
+    demo_run += 1
+    run = demo_run
 
-    set_case_status("EN_ROUTE_PATIENT", 95)
-    replay_demo_route("gps_route_patient.json", 0.35)
+    set_case_status("DISPATCHED")
+    time.sleep(3)
+    set_case_status("EN_ROUTE_PATIENT")
+    drive(load_route("to_patient", AMBULANCE_START, PATIENT), 20, run)
+    if run != demo_run:
+        return
 
-    set_case_status("PATIENT_PICKED", 45)
-    time.sleep(6)
+    route = send_case_to_hospital()
+    set_case_status("PATIENT_PICKED")
+    time.sleep(4)
+    if run != demo_run:
+        return
 
     mqtt_client.publish("smartevp/command/process_audio", json.dumps({"action": "start"}))
-    set_case_status("EN_ROUTE_HOSPITAL", 180)
-    replay_demo_route("gps_route_hospital.json", 0.25)
-
-    set_case_status("ARRIVING", 60)
+    set_case_status("EN_ROUTE_HOSPITAL")
+    drive(route, 45, run)
+    if run == demo_run:
+        set_case_status("ARRIVING")
 
 
 def heartbeat_task():
@@ -450,7 +502,8 @@ def register_push_token():
 
 @app.route("/api/reset", methods=["POST"])
 def reset_state():
-    global eta_countdown_version
+    global eta_countdown_version, demo_run
+    demo_run += 1  # stop any journey in progress
     system_state["gps"] = None
     system_state["signal"] = "RED"
     system_state["case"] = None
@@ -528,16 +581,7 @@ def receive_gps():
 @app.route("/demo/trigger", methods=["POST"])
 def trigger_demo_case():
     """Trigger a complete demo case without Twilio."""
-    demo_case = {
-        "id": f"C{int(time.time() % 10000):04d}",
-        "severity": "CRITICAL",
-        "location": "Patient Home - Indiranagar, Bengaluru",
-        "complaint": "Heart attack patient, chest pain, unconscious",
-        "ambulanceId": "AMB-001",
-        "patientCoords": {"lat": 12.9650, "lng": 77.5938},
-        "hospitalCoords": {"lat": 12.9845, "lng": 77.6070},
-        "timestamp": int(time.time() * 1000),
-    }
+    demo_case = new_demo_case()
     mqtt_client.publish("smartevp/dispatch/case", json.dumps(demo_case))
     threading.Thread(target=run_demo_journey, daemon=True).start()
     return jsonify({"status": "demo_started", "case": demo_case})
@@ -572,16 +616,7 @@ def upload_audio():
 def full_demo_flow():
     """Scripted 3-laptop demo trigger with precise timing."""
     def script_flow():
-        demo_case = {
-            "id": f"C{int(time.time() % 10000):04d}",
-            "severity": "CRITICAL",
-            "location": "Patient Home - Indiranagar, Bengaluru",
-            "complaint": "Heart attack patient, chest pain, unconscious",
-            "ambulanceId": "AMB-001",
-            "patientCoords": {"lat": 12.9650, "lng": 77.5938},
-            "hospitalCoords": {"lat": 12.9845, "lng": 77.6070},
-            "timestamp": int(time.time() * 1000),
-        }
+        demo_case = new_demo_case()
         mqtt_client.publish("smartevp/dispatch/case", json.dumps(demo_case))
         run_demo_journey()
 

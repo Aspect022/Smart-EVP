@@ -52,7 +52,6 @@ export function AdminView({
   selectedHospital,
 }: AdminViewProps) {
   const [audioRunning, setAudioRunning] = useState(false)
-  const [revealedCount, setRevealedCount] = useState(0)
   const [selectedAmbulanceId, setSelectedAmbulanceId] = useState("AMB-001")
   const [fleetTick, setFleetTick] = useState(0)
 
@@ -85,24 +84,24 @@ export function AdminView({
       {
         id: "AMB-204",
         label: "Unit Bravo",
-        lat: intersectionCoords.lat - 0.004 + Math.sin(t / 3) * 0.0009,
-        lng: intersectionCoords.lng + 0.005 + Math.cos(t / 4) * 0.0012,
+        lat: intersectionCoords.lat - 0.022 + Math.sin(t / 3) * 0.0009,
+        lng: intersectionCoords.lng - 0.034 + Math.cos(t / 4) * 0.0012,
         speed: 34,
         status: "North approach patrol",
       },
       {
         id: "AMB-315",
         label: "Unit Charlie",
-        lat: intersectionCoords.lat + 0.0038 + Math.sin(t / 5) * 0.0007,
-        lng: intersectionCoords.lng - 0.006 + Math.cos(t / 3) * 0.001,
+        lat: intersectionCoords.lat + 0.006 + Math.sin(t / 5) * 0.0007,
+        lng: intersectionCoords.lng + 0.045 + Math.cos(t / 3) * 0.001,
         speed: 28,
         status: "Hospital standby",
       },
       {
         id: "AMB-442",
         label: "Unit Delta",
-        lat: intersectionCoords.lat + 0.0065 + Math.sin(t / 4) * 0.0008,
-        lng: intersectionCoords.lng + 0.0025 + Math.cos(t / 5) * 0.0008,
+        lat: intersectionCoords.lat - 0.045 + Math.sin(t / 4) * 0.0008,
+        lng: intersectionCoords.lng - 0.012 + Math.cos(t / 5) * 0.0008,
         speed: 31,
         status: "Outer ring response",
       },
@@ -139,7 +138,6 @@ export function AdminView({
     ]
   }, [connected, medicalBrief, signal, transcript])
 
-  const recentAudit = useMemo(() => auditLog.slice(0, 5), [auditLog])
   const mapStatusItems = useMemo(() => {
     return [
       {
@@ -166,52 +164,6 @@ export function AdminView({
     }
   }, [selectedAmbulanceId, trackedAmbulances])
 
-  const terminalLines = useMemo(() => {
-    const numberSuffix = activeCase ? String(activeCase.id).slice(-3) : "241"
-    const phone = `+91 9XXXX XX${numberSuffix}`
-
-    if (!activeCase) {
-      return [
-        `Call from number ${phone} received`,
-        "Extracting text from call audio pipeline",
-        "Gemma reasoning started for triage classification",
-        "Ambulance location identified and nearest driver matched",
-        "Driver notified; SMS queue prepared (send integration pending)",
-        "Signal sequence armed: first signal -> second signal -> third signal",
-      ]
-    }
-
-    const lines = [
-      `Call from number ${phone} received`,
-      "Extracting text from call audio pipeline",
-      "Gemma reasoning completed for ASL / BSL / MSL triage",
-      `Ambulance ${activeCase.ambulanceId || "AMB-001"} location resolved`,
-      "Driver notified; SMS dispatch flow queued (integration pending)",
-      "Signal sequence running: first signal -> second signal -> third signal",
-    ]
-
-    if (gps) lines.push(`Live speed ${gps.speed} km/h`)
-    if (medicalBrief) lines.push("Hospital intake forwarded with structured brief")
-
-    return lines
-  }, [activeCase, gps, medicalBrief])
-
-  useEffect(() => {
-    setRevealedCount(0)
-    const timeouts: number[] = []
-
-    terminalLines.forEach((_, index) => {
-      const timeoutId = window.setTimeout(() => {
-        setRevealedCount(index + 1)
-      }, index * 800)
-      timeouts.push(timeoutId)
-    })
-
-    return () => {
-      timeouts.forEach((id) => window.clearTimeout(id))
-    }
-  }, [terminalLines])
-
   return (
     <div className="flex h-full flex-1 flex-col overflow-hidden bg-bg">
       <div className="flex flex-1 overflow-hidden">
@@ -224,6 +176,7 @@ export function AdminView({
             selectedAmbulanceId={selectedAmbulanceId}
             activeCase={activeCase}
             caseStatus={caseStatus}
+            triggerDistance={rlDecision?.trigger_distance_m}
           />
 
           <div className="absolute left-4 top-1/2 z-[1000] -translate-y-1/2 rounded-sm border border-border bg-bg/92 p-2 shadow-lg backdrop-blur">
@@ -401,10 +354,12 @@ export function AdminView({
               fontFamily: "Consolas, 'Cascadia Mono', 'Courier New', monospace",
             }}
           >
-            {terminalLines.slice(0, revealedCount).map((line, index) => (
-              <div key={`${line}-${index}`} className="leading-5">
-                <span className="text-slate-500">&gt;</span>{" "}
-                <span>{line}</span>
+            {auditLog.length === 0 && <div className="leading-5 text-slate-500">Waiting for the first call</div>}
+            {auditLog.map((entry, index) => (
+              <div key={`${entry.ts}-${auditLog.length - index}`} className="leading-5">
+                <span className="text-slate-500">{entry.ts}</span>{" "}
+                <span className="text-cyan-400">{entry.event}</span>{" "}
+                <span>{entry.data}</span>
               </div>
             ))}
           </div>

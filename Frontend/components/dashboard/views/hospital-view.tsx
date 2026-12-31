@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, Download, HeartPulse, MapPin, Siren, Timer } from "lucide-react"
 
 import type { CaseStatus, Hospital, HospitalRecommendation } from "@/hooks/use-socket"
+import { formatDistance } from "@/lib/utils"
 
 interface HospitalViewProps {
   brief: any
@@ -231,7 +232,7 @@ export function HospitalView({
       `Priority: ${safeText(selectedCase.brief?.priority || selectedCase.severity)}`,
       `ETA: ${formatEta(selectedCase.etaSeconds)}`,
       `Location: ${safeText(selectedCase.location)}`,
-      `Distance: ${selectedCase.distance ? `${selectedCase.distance} m` : "Not available"}`,
+      `Distance: ${selectedCase.distance ? formatDistance(selectedCase.distance) : "Not available"}`,
       "",
       `Complaint: ${safeText(selectedCase.complaint)}`,
       `Suspected Diagnosis: ${safeText(selectedCase.brief?.suspectedDiagnosis)}`,
@@ -348,7 +349,7 @@ export function HospitalView({
                 <div className="rounded-sm border border-border bg-bg2 p-4">
                   <div className="mb-2 text-xs font-mono uppercase tracking-[0.18em] text-text-muted">Distance</div>
                   <div className="font-mono text-2xl text-text">
-                    {selectedCase.distance ? `${selectedCase.distance} m` : "--"}
+                    {selectedCase.distance ? formatDistance(selectedCase.distance) : "--"}
                   </div>
                 </div>
                 <div className="rounded-sm border border-border bg-bg2 p-4">

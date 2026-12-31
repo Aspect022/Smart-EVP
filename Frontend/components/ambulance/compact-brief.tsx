@@ -41,7 +41,7 @@ export function CompactBrief({ brief }: CompactBriefProps) {
         <div className="text-center">
           <div className="w-2 h-2 rounded-full bg-purple-400/50 animate-pulse mx-auto mb-2" />
           <p className="text-xs font-mono text-text-muted">
-            Gemini AI brief generates after audio…
+            AI brief generates after audio…
           </p>
         </div>
       </div>
@@ -61,7 +61,7 @@ export function CompactBrief({ brief }: CompactBriefProps) {
   const age               = b?.age                 ?? null
   const gender            = b?.gender              ?? null
   const priority          = b?.priority            ?? null
-  const aiModel           = brief?.ai_model ?? brief?.ai_model_used ?? b?.ai_model ?? "Gemini"
+  const aiModel           = brief?.ai_model ?? brief?.ai_model_used ?? b?.ai_model ?? "AI"
 
   const priorityCfg = priority ? (PRIORITY_CONFIG[priority] ?? null) : null
 

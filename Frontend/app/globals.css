@@ -336,3 +336,8 @@ h1, h2, h3, h4, h5, h6 {
 .ecg-wave-animate {
   animation: slide-left 3s linear infinite;
 }
+
+/* GPS arrives every half second, so glide between positions. */
+.smartevp-ambulance {
+  transition: transform 0.5s linear;
+}

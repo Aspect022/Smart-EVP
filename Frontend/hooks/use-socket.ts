@@ -176,6 +176,7 @@ export function useSocket() {
       setState((prev) => ({ ...prev, case: caseData, caseStatus: "CALL_RECEIVED" }));
       addLogEntry("CASE_OPENED", `${caseData.id} — ${caseData.severity} — ${caseData.location}`);
     };
+    const onCaseUpdate = (caseData: any) => setState((prev) => ({ ...prev, case: caseData }));
     const onCaseStatusUpdate = (data: { status: CaseStatus }) => {
       setState((prev) => ({ ...prev, caseStatus: data.status }));
       addLogEntry("STATUS_UPDATE", `Case status shifted to ${data.status.replace(/_/g, " ")}`);
@@ -200,7 +201,7 @@ export function useSocket() {
     const onTranscript = (data: { text: string }) => setState((prev) => ({ ...prev, transcript: data.text }));
     const onMedicalBrief = (brief: any) => {
       setState((prev) => ({ ...prev, brief }));
-      addLogEntry("MEDICAL_BRIEF", "Gemma Edge AI brief generated");
+      addLogEntry("MEDICAL_BRIEF", "AI medical brief generated");
     };
     const onRlDecision = (data: RlDecision) => {
       setState((prev) => ({ ...prev, rlDecision: data, trafficDensity: data.traffic_density }));
@@ -226,6 +227,7 @@ export function useSocket() {
     socket.on("gps_update", onGpsUpdate);
     socket.on("distance_update", onDistanceUpdate);
     socket.on("new_case", onNewCase);
+    socket.on("case_update", onCaseUpdate);
     socket.on("case_status_update", onCaseStatusUpdate);
     socket.on("eta_update", onEtaUpdate);
     socket.on("dispatch_sms", onSmsDispatch);
@@ -245,6 +247,7 @@ export function useSocket() {
       socket.off("gps_update", onGpsUpdate);
       socket.off("distance_update", onDistanceUpdate);
       socket.off("new_case", onNewCase);
+      socket.off("case_update", onCaseUpdate);
       socket.off("case_status_update", onCaseStatusUpdate);
       socket.off("eta_update", onEtaUpdate);
       socket.off("dispatch_sms", onSmsDispatch);
