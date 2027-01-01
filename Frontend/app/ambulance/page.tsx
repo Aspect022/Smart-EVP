@@ -21,7 +21,9 @@ function AmbulanceConsoleContent() {
     brief,
     selectedHospital,
     hospitalRecommendation,
-    rlDecision,
+    signalTiming,
+    corridor,
+    metresLeft,
     selectHospital,
   } = useSocket()
 
@@ -32,7 +34,7 @@ function AmbulanceConsoleContent() {
         consoleLabel="Ambulance Unit"
         connected={connected}
       />
-      <main className="h-[calc(100vh-97px)]">
+      <main className="h-[calc(100vh-97px)] max-lg:h-auto">
         <AmbulanceView
           gps={gps}
           signal={signal}
@@ -46,7 +48,9 @@ function AmbulanceConsoleContent() {
           brief={brief}
           selectedHospital={selectedHospital}
           hospitalRecommendation={hospitalRecommendation}
-          rlDecision={rlDecision}
+          signalTiming={signalTiming}
+          corridor={corridor}
+          metresLeft={metresLeft}
           onSelectHospital={selectHospital}
         />
       </main>

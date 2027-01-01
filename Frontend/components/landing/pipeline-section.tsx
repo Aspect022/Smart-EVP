@@ -9,7 +9,7 @@ const steps = [
     icon: Phone,
     title: "Dispatch",
     subtitle: "AI Call Handler",
-    description: "Gemma 3 transcribes emergency calls, extracts location and severity, auto-dispatches nearest ambulance.",
+    description: "An AI reads the emergency call and fills in the case. A person checks it, then sends the ambulance.",
     color: "purple",
   },
   {
@@ -25,7 +25,7 @@ const steps = [
     icon: Radio,
     title: "Signal Preemption",
     subtitle: "Traffic Override",
-    description: "When ambulance enters 500m radius, MQTT triggers ESP32 to flip intersection lights — <5s latency.",
+    description: "Each light on the route turns green before the ambulance arrives, and goes back to normal once it has passed.",
     color: "green",
   },
   {
@@ -41,7 +41,7 @@ const steps = [
     icon: Building,
     title: "Hospital Ready",
     subtitle: "Pre-arrival Prep",
-    description: "Hospital receives patient brief 4+ minutes before arrival. Resources allocated, team assembled.",
+    description: "The hospital reads the patient brief while the ambulance is still on the road, and can prepare.",
     color: "green",
   },
 ]

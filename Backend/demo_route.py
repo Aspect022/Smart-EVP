@@ -1,6 +1,6 @@
 """Route helpers for the simulated ambulance journey.
 
-Road geometry in routes/ comes from OpenStreetMap (ODbL) via OSRM. A hospital
+Road geometry and traffic lights in routes/ come from OpenStreetMap (ODbL), the roads via OSRM. A hospital
 without a saved route gets a straight line from the patient.
 """
 import json
@@ -28,8 +28,14 @@ def load_route(name, start, end):
     return [list(start), list(end)]
 
 
-def plan_drive(route, steps, junction):
-    """Split a route into evenly timed steps, slower near the junction so the signal change is visible.
+def load_junctions(name):
+    """Traffic lights on a saved route: [{lat, lng, at_m}]. A hospital without a saved route has none."""
+    with open(os.path.join(ROUTES_DIR, "junctions.json"), encoding="utf-8") as f:
+        return json.load(f).get(name, [])
+
+
+def plan_drive(route, steps):
+    """Split a route into evenly timed steps.
 
     Returns (lat, lng, metres_left) tuples.
     """
@@ -41,8 +47,8 @@ def plan_drive(route, steps, junction):
 
     lengths = [metres(a, b) for a, b in zip(fine, fine[1:])]
     cost, left = [0.0], [sum(lengths)]
-    for point, length in zip(fine, lengths):
-        cost.append(cost[-1] + length * (3.5 if metres(point, junction) < 900 else 1))
+    for length in lengths:
+        cost.append(cost[-1] + length)
         left.append(max(left[-1] - length, 0))
 
     result, i = [], 0

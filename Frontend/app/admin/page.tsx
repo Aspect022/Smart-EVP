@@ -23,7 +23,9 @@ function AdminConsoleContent() {
     transcript,
     auditLog,
     preemptionCount,
-    rlDecision,
+    signalTiming,
+    corridor,
+    metresLeft,
     trafficDensity,
     setTrafficDensity,
     selectedHospital,
@@ -61,7 +63,7 @@ function AdminConsoleContent() {
           </div>
         }
       />
-      <main className="h-[calc(100vh-97px)]">
+      <main className="h-[calc(100vh-97px)] max-lg:h-auto">
         <AdminView
           gps={gps}
           signal={signal}
@@ -75,7 +77,9 @@ function AdminConsoleContent() {
           preemptionCount={preemptionCount}
           intersectionCoords={INTERSECTION_COORDS}
           handleStartDemo={handleStartDemo}
-          rlDecision={rlDecision}
+          signalTiming={signalTiming}
+          corridor={corridor}
+          metresLeft={metresLeft}
           trafficDensity={trafficDensity}
           onDensityChange={setTrafficDensity}
           selectedHospital={selectedHospital}

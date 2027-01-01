@@ -219,7 +219,7 @@ export function HeroSection({ ambulanceData, onAnimationComplete }: HeroSectionP
             transition: "transform 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94)",
           }}
         >
-          <span className="block text-5xl md:text-6xl lg:text-7xl text-text drop-shadow-[0_0_30px_rgba(255,59,59,0.3)]">
+          <span className="block text-[2.1rem] sm:text-5xl md:text-6xl lg:text-7xl text-text drop-shadow-[0_0_30px_rgba(255,59,59,0.3)]">
             SmartEVP<span className="text-red drop-shadow-[0_0_20px_rgba(255,59,59,0.6)]">+</span>
           </span>
 
@@ -272,10 +272,10 @@ export function HeroSection({ ambulanceData, onAnimationComplete }: HeroSectionP
           }}
         >
           {[
-            { value: "<5s", label: "Latency" },
+            { value: "14", label: "Lights opened" },
             { value: "5", label: "Subsystems" },
             { value: "₹0", label: "Recurring Cost" },
-            { value: "25%", label: "Faster" },
+            { value: "10", label: "Hospitals" },
           ].map((stat, i) => (
             <div
               key={i}

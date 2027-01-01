@@ -6,7 +6,6 @@ import { StatusBar } from "expo-status-bar";
 import React, {
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import {
@@ -29,7 +28,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
 
 import { GlassCard } from "@/src/components/GlassCard";
 import { LiveDot } from "@/src/components/LiveDot";
@@ -45,41 +43,9 @@ import {
 } from "@/src/context/AppContext";
 import { colors, typography } from "@/src/theme";
 
-type TabKey = "CASE" | "BRIEF" | "MAP";
+type TabKey = "CASE" | "BRIEF";
 
-const TABS: TabKey[] = ["CASE", "BRIEF", "MAP"];
-
-const MOCK_CASE: ActiveCase = {
-  id: "CASE-2451",
-  intersection: "INT-01",
-  distanceMeters: 280,
-  location: "MG Road & Brigade Cross, Bengaluru",
-  symptoms: "Chest pain, shortness of breath, age 58 male",
-  severity: "critical",
-  driverHospital: "Manipal Hospital — Old Airport Rd",
-  mapHospital: "Apollo Hospital — Bannerghatta",
-  hospitalChosen: "map",
-  dispatchedAt: Date.now(),
-  etaTotalSeconds: 540,
-  etaSecondsRemaining: 540,
-  latencyMs: 38,
-};
-
-const MOCK_BRIEF: MedicalBrief = {
-  patient: { name: "M. Anand", age: 58, sex: "M" },
-  chiefComplaint:
-    "Sudden onset crushing chest pain radiating to left arm, diaphoretic.",
-  suspectedDiagnosis: "Acute myocardial infarction (STEMI suspected)",
-  vitals: {
-    bp: "92/58",
-    hr: "118",
-    spo2: "91%",
-    gcs: "14",
-  },
-  resources: ["Cardiologist", "Cath Lab", "Defib", "ICU Bed"],
-  medications: ["Aspirin 75mg PRN", "Metoprolol 50mg"],
-  allergies: ["Penicillin"],
-};
+const TABS: TabKey[] = ["CASE", "BRIEF"];
 
 function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -117,56 +83,12 @@ export default function ActiveCaseScreen() {
 
   const [tab, setTab] = useState<TabKey>("CASE");
   const [now, setNow] = useState<number>(Date.now());
-  const seededRef = useRef(false);
-
-  // Seed mock data on first mount so the screen always renders meaningfully
-  useEffect(() => {
-    if (seededRef.current) return;
-    seededRef.current = true;
-    if (!activeCase) {
-      setActiveCase({ ...MOCK_CASE, dispatchedAt: Date.now() });
-    }
-    setSignalState("RED");
-    setMedicalBrief(null);
-    const briefTimer = setTimeout(() => {
-      setMedicalBrief(MOCK_BRIEF);
-    }, 4200);
-    const greenTimer = setTimeout(() => {
-      setSignalState("GREEN");
-    }, 6500);
-    return () => {
-      clearTimeout(briefTimer);
-      clearTimeout(greenTimer);
-    };
-  }, [activeCase, setActiveCase, setMedicalBrief, setSignalState]);
 
   // Tick the clock every second for elapsed time
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-
-  // Decrement ETA every 2 seconds (stand-in for /api/eta polling)
-  useEffect(() => {
-    const id = setInterval(() => {
-      setActiveCase(
-        activeCase
-          ? {
-              ...activeCase,
-              etaSecondsRemaining: Math.max(
-                0,
-                activeCase.etaSecondsRemaining - 2,
-              ),
-            }
-          : activeCase,
-      );
-    }, 2000);
-    return () => clearInterval(id);
-  }, [activeCase, setActiveCase]);
-
-  const caseData = activeCase ?? MOCK_CASE;
-  const elapsedMs = now - caseData.dispatchedAt;
-  const sev = severityPalette(caseData.severity);
 
   const handleMarkArrived = useCallback(() => {
     Alert.alert(
@@ -192,6 +114,17 @@ export default function ActiveCaseScreen() {
       ],
     );
   }, [router, setActiveCase, setMedicalBrief, setSignalState]);
+
+  if (!activeCase) {
+    return (
+      <SafeAreaView style={[styles.safe, { alignItems: "center", justifyContent: "center" }]}>
+        <Text style={styles.briefEmptyTitle}>No active case</Text>
+      </SafeAreaView>
+    );
+  }
+  const caseData = activeCase;
+  const elapsedMs = now - caseData.dispatchedAt;
+  const sev = severityPalette(caseData.severity);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -227,7 +160,6 @@ export default function ActiveCaseScreen() {
           state={signalState}
           intersection={caseData.intersection}
           distanceMeters={caseData.distanceMeters}
-          latencyMs={caseData.latencyMs ?? 38}
         />
 
         <TabBar
@@ -248,8 +180,6 @@ export default function ActiveCaseScreen() {
         {tab === "BRIEF" ? (
           <BriefTabContent brief={medicalBrief} severity={sev} />
         ) : null}
-
-        {tab === "MAP" ? <MapTabContent /> : null}
       </ScrollView>
 
       {/* BOTTOM ACTION BAR */}
@@ -270,8 +200,7 @@ export default function ActiveCaseScreen() {
 type SignalCorridorPanelProps = {
   state: "RED" | "GREEN";
   intersection: string;
-  distanceMeters: number;
-  latencyMs: number;
+  distanceMeters: number | null;
 };
 
 const PANEL_HEIGHT = 132;
@@ -280,7 +209,6 @@ function SignalCorridorPanel({
   state,
   intersection,
   distanceMeters,
-  latencyMs,
 }: SignalCorridorPanelProps) {
   const wave = useSharedValue(PANEL_HEIGHT);
   const glow = useSharedValue(0);
@@ -371,19 +299,18 @@ function SignalCorridorPanel({
         <View style={styles.panelText}>
           {state === "GREEN" ? (
             <>
-              <Text style={styles.greenTitle}>GREEN CORRIDOR — PROCEED</Text>
+              <Text style={styles.greenTitle}>Green. Go ahead</Text>
               <Text style={styles.panelSub}>
-                {intersection} · Authenticated · {latencyMs}ms · ECC-256{" "}
-                <Feather name="check" size={11} color={colors.green} />
+                {intersection}
               </Text>
             </>
           ) : (
             <>
               <Text style={styles.redTitle}>
-                {intersection} · APPROACHING
+                {intersection}
               </Text>
               <Text style={styles.panelSub}>
-                {distanceMeters}m to intersection · awaiting authentication
+                {distanceMeters === null ? "Waiting for the route" : `${distanceMeters} m ahead`}
               </Text>
             </>
           )}
@@ -487,6 +414,11 @@ function CaseTabContent({
         </View>
 
         <View style={styles.caseRow}>
+          <Feather name="plus-square" size={14} color={colors.textDim} />
+          <Text style={styles.caseRowText}>{caseData.hospital ?? "Choosing a hospital"}</Text>
+        </View>
+
+        <View style={styles.caseRow}>
           <Feather name="clock" size={14} color={colors.textDim} />
           <Text style={styles.caseRowText}>
             Dispatched {formatElapsed(elapsedMs)} ago
@@ -496,7 +428,7 @@ function CaseTabContent({
         <View style={styles.etaWrap}>
           <EtaRing
             totalSeconds={caseData.etaTotalSeconds}
-            remainingSeconds={caseData.etaSecondsRemaining}
+            remainingSeconds={caseData.etaSecondsRemaining ?? caseData.etaTotalSeconds}
             size={132}
           />
         </View>
@@ -508,7 +440,7 @@ function CaseTabContent({
               <Text
                 style={[styles.briefStatusText, { color: colors.green }]}
               >
-                Hospital notified · Resources pre-allocated
+                The hospital can read the brief
               </Text>
             </>
           ) : (
@@ -517,7 +449,7 @@ function CaseTabContent({
               <Text
                 style={[styles.briefStatusText, { color: colors.amber }]}
               >
-                Brief generating…
+                No brief yet
               </Text>
             </>
           )}
@@ -541,11 +473,11 @@ function BriefTabContent({ brief, severity }: BriefTabContentProps) {
     return (
       <Animated.View entering={FadeIn.duration(220)} style={styles.briefEmpty}>
         <PulsingRing color={colors.purple} size={80} />
-        <Text style={styles.briefEmptyTitle}>Generating patient brief…</Text>
+        <Text style={styles.briefEmptyTitle}>No brief yet</Text>
         <View style={styles.briefEmptyRow}>
           <LiveDot color={colors.purple} size={6} />
           <Text style={styles.briefEmptyMeta}>
-            Gemma AI analyzing nurse audio
+            It is written from what the paramedic says
           </Text>
         </View>
       </Animated.View>
@@ -566,8 +498,7 @@ function BriefTabContent({ brief, severity }: BriefTabContentProps) {
         >
           <Text style={styles.wristbandSeverity}>{severity.label}</Text>
           <Text style={styles.wristbandPatient}>
-            {patient.name} · {patient.age}
-            {patient.sex.toLowerCase()}
+            {patient}
           </Text>
         </View>
 
@@ -632,22 +563,11 @@ function BriefTabContent({ brief, severity }: BriefTabContentProps) {
               <View style={styles.medAllergyRow}>
                 <View style={styles.medAllergyCol}>
                   <SectionLabel>MEDICATIONS</SectionLabel>
-                  {medications.map((m) => (
-                    <Text key={m} style={styles.medText}>
-                      • {m}
-                    </Text>
-                  ))}
+                  <Text style={styles.medText}>{medications}</Text>
                 </View>
                 <View style={styles.medAllergyCol}>
                   <SectionLabel color={colors.red}>ALLERGIES</SectionLabel>
-                  {allergies.map((a) => (
-                    <Text
-                      key={a}
-                      style={[styles.medText, { color: colors.red }]}
-                    >
-                      • {a}
-                    </Text>
-                  ))}
+                  <Text style={[styles.medText, { color: colors.red }]}>{allergies}</Text>
                 </View>
               </View>
             </View>
@@ -664,7 +584,7 @@ function BriefTabContent({ brief, severity }: BriefTabContentProps) {
               ]}
             />
             <Text style={styles.aiStampText}>
-              AI GENERATED · GEMMA 2B · ON-DEVICE
+              WRITTEN BY AI · CHECK IT
             </Text>
           </Animated.View>
         </View>
@@ -679,53 +599,6 @@ function VitalCell({ label, value }: { label: string; value: string }) {
       <Text style={styles.vitalLabel}>{label}</Text>
       <Text style={styles.vitalValue}>{value}</Text>
     </View>
-  );
-}
-
-/* ============================================================
- * MAP Tab (placeholder)
- * ============================================================ */
-
-function MapTabContent() {
-  return (
-    <Animated.View entering={FadeIn.duration(220)}>
-      <GlassCard style={styles.mapPlaceholder}>
-        <View style={styles.mapGridWrap} pointerEvents="none">
-          <Svg width="100%" height="100%">
-            <Defs>
-              <Pattern
-                id="map-grid"
-                width={28}
-                height={28}
-                patternUnits="userSpaceOnUse"
-              >
-                <Line
-                  x1={0}
-                  y1={0}
-                  x2={28}
-                  y2={0}
-                  stroke={colors.glassBorder}
-                  strokeWidth={1}
-                />
-                <Line
-                  x1={0}
-                  y1={0}
-                  x2={0}
-                  y2={28}
-                  stroke={colors.glassBorder}
-                  strokeWidth={1}
-                />
-              </Pattern>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#map-grid)" />
-          </Svg>
-        </View>
-        <Feather name="map" size={28} color={colors.textMuted} />
-        <Text style={styles.mapPlaceholderText}>
-          Live map coming in production build
-        </Text>
-      </GlassCard>
-    </Animated.View>
   );
 }
 
@@ -810,8 +683,7 @@ const styles = StyleSheet.create({
   },
   greenGlowBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.green,
-    opacity: 0.06,
+    backgroundColor: "rgba(74,222,128,0.10)",
   },
   signalCircle: {
     width: 48,

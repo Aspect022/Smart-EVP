@@ -54,7 +54,7 @@ export function CasePanel({
   const allRanked = hospitalRecommendation?.all_ranked ?? []
 
   return (
-    <div className="bg-bg2 border border-border flex flex-col h-full overflow-hidden">
+    <div className="bg-bg2 border border-border flex flex-col h-full overflow-y-auto">
       {/* Case Header */}
       <div className="px-4 py-3 border-b border-border flex items-start justify-between gap-3">
         <div>
@@ -115,7 +115,7 @@ export function CasePanel({
       </div>
 
       {/* Hospital Selection */}
-      <div className="px-4 py-3 flex-1 overflow-y-auto">
+      <div className="px-4 py-3 flex-1">
         <div className="text-[10px] font-mono text-text-muted uppercase tracking-widest mb-2">
           Destination Hospital
         </div>

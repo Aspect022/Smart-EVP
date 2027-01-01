@@ -8,7 +8,41 @@
 
 [![Watch the SmartEVP+ demo](Docs/demo-cover.jpg)](https://jayeshrl.vercel.app/demos/smartevp.mp4)
 
-[Watch the 95-second demo](https://jayeshrl.vercel.app/demos/smartevp.mp4). The call, drive, traffic light and paramedic notes in it are simulated. The AI reads the call, chooses the hospital and writes the medical brief. An operator checks the case before an ambulance is sent.
+[Watch the demo](https://jayeshrl.vercel.app/demos/smartevp.mp4) (3:42).
+
+## What runs today
+
+The rest of this document is the design report. This part says what the code in this repository does now.
+
+| Part | State |
+|---|---|
+| Emergency call | Works. AI fills in the case from what the caller says; an operator checks it before an ambulance is sent |
+| Hospital choice | Works. AI compares ten Bengaluru hospitals for this patient; the driver can change the choice |
+| Traffic lights on the route | Works in software. Roads and light positions come from OpenStreetMap. Each light opens before the ambulance and goes back to normal after it. Without a position for 15 seconds, it goes back too |
+| When a light opens | Chosen by traffic and speed, from the queue simulation in `Backend/signal_sim.py` |
+| Medical brief | Works. Without a speech key, the paramedic's words are a scripted example |
+| Driver's phone app | Works with the same backend (`Mobile2/Smart-Evp-Driver`) |
+| The drive | Simulated and sped up |
+| Real traffic lights, LoRa, GPS hardware | Not connected yet |
+| `quantum_rl_traffic` | An experiment. The running system doesn't use it |
+
+Simulated waiting at one light, at 40 km/h and 50% traffic (average of 300 runs):
+
+| | Ambulance waits | Extra waiting for all other cars |
+|---|---|---|
+| No help | 18.0 s | |
+| Light always opens at 500 m | 0.2 s | 104 s |
+| Distance chosen for the traffic (150 m) | 1.1 s | 11 s |
+
+None of these numbers was measured on a road. To repeat the simulation (about two minutes) and run the tests:
+
+```bash
+cd Backend
+python signal_sim.py
+python -m pytest test_signals.py
+```
+
+To use the driver app on a phone, set `EXPO_PUBLIC_BACKEND_URL` to the address of the computer that runs the backend, for example `http://192.168.1.20:8080`.
 
 ---
 

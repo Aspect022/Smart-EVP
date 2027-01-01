@@ -23,17 +23,14 @@ export type CaseSeverity = "critical" | "serious" | "stable";
 export type ActiveCase = {
   id: string;
   intersection: string;
-  distanceMeters: number;
+  distanceMeters: number | null;
   location: string;
   symptoms: string;
   severity: CaseSeverity;
-  driverHospital: string;
-  mapHospital: string;
-  hospitalChosen: "own" | "map";
+  hospital: string | null;
   dispatchedAt: number;
   etaTotalSeconds: number;
-  etaSecondsRemaining: number;
-  latencyMs?: number;
+  etaSecondsRemaining: number | null;
 };
 
 export type Vitals = {
@@ -44,13 +41,13 @@ export type Vitals = {
 };
 
 export type MedicalBrief = {
-  patient: { name: string; age: number; sex: "M" | "F" };
+  patient: string;
   chiefComplaint: string;
   suspectedDiagnosis: string;
   vitals: Vitals;
   resources: string[];
-  medications: string[];
-  allergies: string[];
+  medications: string;
+  allergies: string;
 };
 
 export type AppContextValue = {

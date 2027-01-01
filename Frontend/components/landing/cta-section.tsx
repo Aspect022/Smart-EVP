@@ -21,12 +21,12 @@ export function CtaSection() {
           <div className="relative z-10 max-w-3xl">
             {/* Pull Quote */}
             <p className="pull-quote text-2xl md:text-3xl text-text leading-relaxed mb-6">
-              &ldquo;Every second after a cardiac event, survival chances drop by 10%. SmartEVP+ removes the seconds.&rdquo;
+              After a cardiac arrest, every minute without help lowers the chance of survival by 7 to 10%.
             </p>
 
             {/* Source */}
             <p className="text-sm text-text-muted">
-              — American Heart Association Guidelines, 2024
+              Figure used by the American Heart Association
             </p>
           </div>
         </div>

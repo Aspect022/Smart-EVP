@@ -12,7 +12,7 @@ const stats = [
   {
     value: "30–60s",
     label: "Manual corridor response",
-    description: "vs our <5s automated preemption",
+    description: "To clear a junction by hand",
     color: "amber",
   },
   {

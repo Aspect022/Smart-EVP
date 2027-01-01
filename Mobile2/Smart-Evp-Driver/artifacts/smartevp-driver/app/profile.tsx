@@ -26,7 +26,7 @@ import { GlassCard } from "@/src/components/GlassCard";
 import { MetricCard } from "@/src/components/MetricCard";
 import { SectionLabel } from "@/src/components/SectionLabel";
 import { StatusBadge } from "@/src/components/StatusBadge";
-import { BACKEND_IP } from "@/src/config";
+import { BACKEND_URL } from "@/src/config";
 import {
   useAppContext,
   type Language,
@@ -314,7 +314,7 @@ export default function ProfileScreen() {
             <SystemRow
               dotColor={colors.cyan}
               label="Connected to"
-              value={`${BACKEND_IP}:8080`}
+              value={`${BACKEND_URL}`}
               valueColor={colors.cyan}
             />
             <SystemRow

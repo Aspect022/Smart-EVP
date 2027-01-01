@@ -43,7 +43,7 @@ if __name__ == "__main__":
         # Start the individual microservices
         processes.append(start_process("LED Controller",  "led_controller.py"))
         processes.append(start_process("GPS Processor",   "gps_processor.py"))
-        processes.append(start_process("RL Inference",    "rl_inference.py"))
+        processes.append(start_process("Signal Timing",   "signal_timing.py"))
         processes.append(start_process("Audio Processor", "audio_processor.py"))
         
         # Give them a moment to connect to MQTT

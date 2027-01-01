@@ -1,8 +1,29 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { BACKEND_URL, POLL_INTERVAL } from "../config";
-import { useAppContext, type ActiveCase } from "../context/AppContext";
+import { useAppContext, type ActiveCase, type CaseSeverity, type MedicalBrief } from "../context/AppContext";
 import { sendLocalDispatchNotification } from "../notifications";
+
+const SEVERITY: Record<string, CaseSeverity> = { CRITICAL: "critical", HIGH: "serious", MEDIUM: "stable" };
+
+/** The backend sends what the AI wrote. Anything it left out stays "Unknown", never a made-up value. */
+function toBrief(raw: any): MedicalBrief {
+  const text = (value: unknown) => (value === null || value === undefined || value === "" ? "Unknown" : String(value));
+  return {
+    patient: [raw.gender, raw.age].filter((part) => part && !/^unknown$/i.test(String(part))).join(", ") || "Patient",
+    chiefComplaint: text(raw.chiefComplaint),
+    suspectedDiagnosis: text(raw.suspectedDiagnosis),
+    vitals: {
+      bp: text(raw.vitals?.bp),
+      hr: text(raw.vitals?.hr),
+      spo2: text(raw.vitals?.spo2),
+      gcs: text(raw.vitals?.gcs),
+    },
+    resources: Array.isArray(raw.resources) ? raw.resources.map(String) : [],
+    medications: text(raw.medications),
+    allergies: text(raw.allergies),
+  };
+}
 
 /**
  * Subscribes the calling screen to the SmartEVP+ dispatch poll loop while
@@ -26,30 +47,26 @@ export function usePolling(): void {
         setIsConnected(!!data.connected);
         setSignalState(data.signal_state || "RED");
         
-        if (data.medical_brief) {
-           setMedicalBrief(data.medical_brief);
-        }
+        setMedicalBrief(data.medical_brief ? toBrief(data.medical_brief) : null);
 
         if (data.active_case && (data.active_case.id || data.active_case.case_id)) {
           const fetchedCase: ActiveCase = {
             id: data.active_case.id || data.active_case.case_id,
-            severity: data.active_case.severity || "CRITICAL",
+            severity: SEVERITY[data.active_case.severity] ?? "critical",
             location: data.active_case.location || "Unknown Location",
             symptoms: data.active_case.complaint || "Emergency",
-            intersection: "Signal Corridor", 
-            distanceMeters: data.distance_m || 2400,
-            driverHospital: data.selected_hospital?.name || "Bowring Hospital",
-            mapHospital: data.hospital_recommendation?.name || "Fortis Hospital",
-            hospitalChosen: "own",
+            intersection: data.corridor?.next ? `Light ${data.corridor.next} of ${data.corridor.total}` : "No light ahead",
+            distanceMeters: data.distance_m ?? null,
+            hospital: data.selected_hospital?.name ?? null,
             dispatchedAt: data.active_case.timestamp || Date.now(),
-            etaTotalSeconds: 300,
-            etaSecondsRemaining: data.eta_seconds || 300,
+            etaTotalSeconds: 960,
+            etaSecondsRemaining: data.eta_seconds ?? null,
           };
           setActiveCase(fetchedCase);
 
           if (data.driver_status !== "ACCEPTED" && seenCaseIdRef.current !== fetchedCase.id) {
             seenCaseIdRef.current = fetchedCase.id;
-            void sendLocalDispatchNotification(fetchedCase.id, fetchedCase.severity, fetchedCase.location);
+            void sendLocalDispatchNotification(fetchedCase.id, fetchedCase.severity.toUpperCase(), fetchedCase.location);
             router.push("/alert");
           }
         } else {

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Activity, LocateFixed, MapPinned } from "lucide-react"
 
+import type { Corridor, Light } from "@/hooks/use-socket"
+
 interface GPSData {
   lat: number
   lng: number
@@ -29,6 +31,8 @@ interface MapPanelProps {
   activeCase?: any
   caseStatus?: string
   triggerDistance?: number
+  corridor?: Corridor | null
+  metresLeft?: number | null
 }
 
 const DEFAULT_INTERSECTION = { lat: 12.9716, lng: 77.5946 }
@@ -108,33 +112,20 @@ function buildNodeMarkerHtml(label: string, background: string) {
   `
 }
 
-function buildSignalMarkerHtml(color: string, state: "RED" | "AMBER" | "GREEN") {
-  const glow =
-    state === "GREEN"
-      ? "0 0 0 8px rgba(74, 222, 128, 0.18)"
-      : state === "AMBER"
-        ? "0 0 0 8px rgba(245, 158, 11, 0.16)"
-        : "0 0 0 8px rgba(239, 68, 68, 0.14)"
+const LIGHT_COLORS: Record<Light["state"], string> = { WAITING: "#dc2626", OPEN: "#16a34a", PASSED: "#64748b" }
 
+function buildSignalMarkerHtml(state: Light["state"]) {
+  const size = state === "OPEN" ? 24 : 14
   return `
     <div style="
-      width: 26px;
-      height: 26px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      width: ${size}px;
+      height: ${size}px;
+      margin: ${(24 - size) / 2}px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.98);
-      border: 3px solid ${color};
-      box-shadow: ${glow}, 0 6px 14px rgba(15,23,42,0.18);
-    ">
-      <div style="
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: ${color};
-      "></div>
-    </div>
+      background: ${LIGHT_COLORS[state]};
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.45)${state === "OPEN" ? ", 0 0 0 7px rgba(22,163,74,0.3)" : ""};
+    "></div>
   `
 }
 
@@ -160,6 +151,8 @@ export function MapPanel({
   activeCase,
   caseStatus,
   triggerDistance = PREEMPTION_RADIUS,
+  corridor,
+  metresLeft,
 }: MapPanelProps) {
   const mapRef = useRef<HTMLDivElement | null>(null)
   const mapInstanceRef = useRef<any>(null)
@@ -192,20 +185,8 @@ export function MapPanel({
     () => getDestination(activeCase, intersectionCoords, caseStatus),
     [activeCase, intersectionCoords, caseStatus],
   )
-  const hospitalLegProgress = useMemo(() => {
-    if (!patientCoords || !hospitalCoords || !selectedCoords || !destination.showSignals) return 0
-
-    const totalDistance = getDistanceMeters(patientCoords, hospitalCoords)
-    const remainingDistance = getDistanceMeters(selectedCoords, hospitalCoords)
-    if (!totalDistance || remainingDistance === null) return 0
-
-    return Math.min(Math.max((totalDistance - remainingDistance) / totalDistance, 0), 1)
-  }, [destination.showSignals, hospitalCoords, patientCoords, selectedCoords])
-  // The one junction the system controls.
-  const signalPoints = useMemo(
-    () => (activeCase ? [{ ...intersectionCoords, state: signalState }] : []),
-    [activeCase, intersectionCoords, signalState],
-  )
+  const lights = useMemo(() => (activeCase && corridor ? corridor.junctions : []), [activeCase, corridor])
+  const nextLight = lights.find((light) => light.state !== "PASSED") ?? null
   const distanceToTarget = useMemo(
     () => getDistanceMeters(selectedCoords, destination.coords),
     [selectedCoords, destination],
@@ -334,15 +315,15 @@ export function MapPanel({
     const map = mapInstanceRef.current
     if (!L || !map || !preemptionCircleRef.current || !intersectionMarkerRef.current) return
 
-    const signalColor = getSignalColor(signalState)
-
-    preemptionCircleRef.current.setLatLng([intersectionCoords.lat, intersectionCoords.lng])
+    // The circle shows how close the ambulance gets before the next light opens.
+    const ringColor = nextLight?.state === "OPEN" ? LIGHT_COLORS.OPEN : LIGHT_COLORS.WAITING
+    if (nextLight) preemptionCircleRef.current.setLatLng([nextLight.lat, nextLight.lng])
     preemptionCircleRef.current.setRadius(triggerDistance)
     preemptionCircleRef.current.setStyle({
-      color: signalColor,
-      fillColor: signalColor,
-      opacity: activeCase ? 1 : 0,
-      fillOpacity: activeCase ? (signalState === "GREEN" ? 0.2 : 0.08) : 0,
+      color: ringColor,
+      fillColor: ringColor,
+      opacity: nextLight ? 1 : 0,
+      fillOpacity: nextLight ? (nextLight.state === "OPEN" ? 0.2 : 0.08) : 0,
     })
 
     const destinationIcon = L.divIcon({
@@ -356,16 +337,16 @@ export function MapPanel({
     intersectionMarkerRef.current.setIcon(destinationIcon)
 
     signalMarkersRef.current.forEach((marker) => marker.remove())
-    signalMarkersRef.current = signalPoints.map((signalPoint) => {
-      const color = getSignalColor(signalPoint.state)
-      const signalIcon = L.divIcon({
-        html: buildSignalMarkerHtml(color, signalPoint.state),
-        className: "smartevp-map-icon",
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
-      })
-      return L.marker([signalPoint.lat, signalPoint.lng], { icon: signalIcon }).addTo(map)
-    })
+    signalMarkersRef.current = lights.map((light) =>
+      L.marker([light.lat, light.lng], {
+        icon: L.divIcon({
+          html: buildSignalMarkerHtml(light.state),
+          className: "smartevp-map-icon",
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+      }).addTo(map),
+    )
 
     if (routeGuideRef.current) {
       routeGuideRef.current.setLatLngs(guidePath)
@@ -376,7 +357,7 @@ export function MapPanel({
         routePoints.map(([lat, lng]) => [lat, lng]),
       )
     }
-  }, [activeCase, destination, guidePath, intersectionCoords, signalPoints, signalState, routePoints, triggerDistance])
+  }, [destination, guidePath, lights, nextLight, routePoints, triggerDistance])
 
   useEffect(() => {
     const L = leafletRef.current
@@ -435,7 +416,7 @@ export function MapPanel({
       ...guidePath,
     ]
 
-    const short = map.getSize().y < 400
+    const short = map.getSize().y < 520
     map.fitBounds(bounds, {
       paddingTopLeft: short ? [310, 24] : [40, 190],
       paddingBottomRight: short ? [250, 24] : [40, 32],
@@ -448,7 +429,7 @@ export function MapPanel({
       <div ref={mapRef} className="h-full w-full" />
 
       {selectedAmbulance && (
-        <div className="absolute left-4 top-4 z-[1000] w-[280px] rounded-xl border border-white/70 bg-white/92 p-4 text-slate-900 shadow-xl backdrop-blur">
+        <div className="absolute left-4 top-4 z-[1000] w-[280px] max-lg:hidden rounded-xl border border-white/70 bg-white/92 p-4 text-slate-900 shadow-xl backdrop-blur">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
@@ -492,10 +473,10 @@ export function MapPanel({
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-slate-600">
               <Activity className="h-4 w-4 text-emerald-600" />
-              Corridor
+              Next light
             </span>
-            <span className="font-semibold" style={{ color: destination.showSignals ? getSignalColor(signalState) : "#334155" }}>
-              {destination.showSignals ? signalState : "ARMED"}
+            <span className="font-semibold" style={{ color: nextLight?.state === "OPEN" ? "#15803d" : "#334155" }}>
+              {!corridor || !nextLight ? "--" : nextLight.state === "OPEN" ? `${corridor.next} is green` : `${corridor.next} of ${corridor.total}`}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3">
@@ -503,7 +484,7 @@ export function MapPanel({
               <LocateFixed className="h-4 w-4 text-blue-600" />
               Distance
             </span>
-            <span className="font-semibold">{distanceToTarget !== null ? `${distanceToTarget} m` : "--"}</span>
+            <span className="font-semibold">{selectedAmbulance?.isLive && metresLeft != null ? `${(metresLeft / 1000).toFixed(1)} km` : distanceToTarget !== null ? `${distanceToTarget} m` : "--"}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-slate-600">
@@ -512,12 +493,6 @@ export function MapPanel({
             </span>
             <span className="font-semibold">{destination.label}</span>
           </div>
-          {destination.showSignals && (
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-slate-600">Signal progress</span>
-              <span className="font-semibold">{Math.round(hospitalLegProgress * 100)}%</span>
-            </div>
-          )}
         </div>
       </div>
 

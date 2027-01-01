@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { CheckCircle, Navigation } from "lucide-react"
 
-import type { CaseStatus, Hospital, HospitalRecommendation } from "@/hooks/use-socket"
+import type { CaseStatus, Corridor, Hospital, HospitalRecommendation, SignalTiming } from "@/hooks/use-socket"
 import { MapPanel } from "@/components/dashboard/map-panel"
 import { CorridorBar } from "@/components/ambulance/corridor-bar"
 import { CasePanel } from "@/components/ambulance/case-panel"
@@ -25,7 +25,9 @@ interface AmbulanceViewProps {
   brief: any | null
   selectedHospital: Hospital | null
   hospitalRecommendation: HospitalRecommendation | null
-  rlDecision: any | null
+  signalTiming: SignalTiming | null
+  corridor: Corridor | null
+  metresLeft: number | null
   onSelectHospital: (id: string, name: string) => void
 }
 
@@ -42,7 +44,9 @@ export function AmbulanceView({
   brief,
   selectedHospital,
   hospitalRecommendation,
-  rlDecision,
+  signalTiming,
+  corridor,
+  metresLeft,
   onSelectHospital,
 }: AmbulanceViewProps) {
   // Local brief override from voice input — takes priority over socket brief
@@ -71,27 +75,27 @@ export function AmbulanceView({
     return null
   }, [distance, etaSeconds])
 
-  const triggerDistance = rlDecision?.trigger_distance_m ?? 500
-
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg">
+    <div className="flex h-full flex-col overflow-hidden bg-bg max-lg:h-auto max-lg:overflow-visible">
 
       {/* ── Row 1: Map (55%) + Case Panel (45%) ────────────────────── */}
-      <div className="flex min-h-0" style={{ flex: "0 0 55%" }}>
+      <div className="flex min-h-0 flex-[0_0_55%] max-lg:flex-none max-lg:flex-col">
         {/* Map */}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 max-lg:h-[380px] max-lg:flex-none">
           <MapPanel
             gpsData={gps}
             signalState={signal}
             intersectionCoords={intersectionCoords}
             activeCase={activeCase}
             caseStatus={caseStatus}
-            triggerDistance={rlDecision?.trigger_distance_m}
+            triggerDistance={signalTiming?.trigger_distance_m}
+            corridor={corridor}
+            metresLeft={metresLeft}
           />
         </div>
 
         {/* Case Panel */}
-        <div className="w-[340px] shrink-0 border-l border-border">
+        <div className="w-[340px] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t">
           <CasePanel
             activeCase={activeCase}
             caseStatus={caseStatus}
@@ -106,14 +110,13 @@ export function AmbulanceView({
       {/* ── Row 2: Signal Corridor Bar ──────────────────────────────── */}
       <div className="shrink-0">
         <CorridorBar
-          signal={signal}
+          corridor={activeCase ? corridor : null}
           distance={distance}
-          triggerDistance={triggerDistance}
         />
       </div>
 
       {/* ── Row 3: Transcript + Voice Input + Compact Brief ─────────── */}
-      <div className="flex min-h-0 flex-1 border-t border-border">
+      <div className="flex min-h-0 flex-1 border-t border-border max-lg:flex-none max-lg:flex-col">
         {/* Left: Transcript + Voice Input stacked */}
         <div className="flex flex-1 min-w-0 flex-col">
           <div className="flex-1 min-h-0">
@@ -122,7 +125,7 @@ export function AmbulanceView({
           <VoiceInputBox onBriefGenerated={setLocalBrief} />
         </div>
         {/* Right: AI Brief */}
-        <div className="w-[320px] shrink-0 border-l border-border">
+        <div className="w-[320px] shrink-0 border-l border-border max-lg:w-full max-lg:border-l-0 max-lg:border-t">
           <CompactBrief brief={activeBrief} />
         </div>
       </div>
@@ -149,23 +152,13 @@ export function AmbulanceView({
           </button>
         )}
 
-        {caseStatus === "EN_ROUTE_HOSPITAL" && distance !== null && distance < 2000 && (
+        {caseStatus === "EN_ROUTE_HOSPITAL" && metresLeft !== null && metresLeft < 2000 && (
           <button
             onClick={() => updateStatus("ARRIVING", 60)}
             className="inline-flex items-center gap-2 border border-red/40 bg-red/10 px-5 py-2 text-xs font-mono uppercase tracking-widest text-red transition-colors hover:bg-red/15"
           >
             Final Approach
           </button>
-        )}
-
-        {/* RL info chip */}
-        {rlDecision && (
-          <div className="ml-auto text-right">
-            <div className="text-[9px] font-mono text-text-muted">RL Threshold</div>
-            <div className="text-xs font-mono text-cyan">
-              {rlDecision.trigger_distance_m}m · {rlDecision.green_duration_s}s green
-            </div>
-          </div>
         )}
       </div>
     </div>

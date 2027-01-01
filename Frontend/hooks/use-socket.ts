@@ -5,18 +5,26 @@ import { getSocket, getBackendUrl } from "@/lib/socket";
 
 export type CaseStatus = "CALL_RECEIVED" | "DISPATCHED" | "EN_ROUTE_PATIENT" | "PATIENT_PICKED" | "EN_ROUTE_HOSPITAL" | "ARRIVING";
 
-export type RlDecision = {
+export type SimulatedWait = { wait_s: number; others_s: number };
+
+/** How early a light opens, and the simulated waiting behind that choice. */
+export type SignalTiming = {
   trigger_distance_m: number;
-  green_duration_s: number;
-  traffic_density: number;
-  ambulance_speed_kmh: number;
-  mode: string;
-  model: string;
-  inference_ms: number;
-  fixed_rule: { trigger_distance_m: number; green_duration_s: number };
-  efficiency_gain_pct: number;
-  trigger_delta_pct: number;
-  green_delta_pct: number;
+  fixed_trigger_m: number;
+  traffic: number;
+  simulated: { none: SimulatedWait; fixed: SimulatedWait; best: SimulatedWait };
+  runs_per_case: number;
+};
+
+export type Light = { lat: number; lng: number; state: "WAITING" | "OPEN" | "PASSED" };
+
+/** Every traffic light on the active route. `next` counts from 1. */
+export type Corridor = {
+  junctions: Light[];
+  total: number;
+  passed: number;
+  next: number | null;
+  off_route: boolean;
 };
 
 export type Hospital = {
@@ -55,8 +63,11 @@ export type AppState = {
   transcript: string;
   distance: number | null;
   etaSeconds: number | null;
+  /** Along the road to the patient or the hospital. `distance` is to the next light. */
+  metresLeft: number | null;
   preemptionCount: number;
-  rlDecision: RlDecision | null;
+  signalTiming: SignalTiming | null;
+  corridor: Corridor | null;
   trafficDensity: number;
   hospitalRecommendation: HospitalRecommendation | null;
   selectedHospital: Hospital | null;
@@ -73,8 +84,10 @@ const defaultState: AppState = {
   transcript: "",
   distance: null,
   etaSeconds: null,
+  metresLeft: null,
   preemptionCount: 0,
-  rlDecision: null,
+  signalTiming: null,
+  corridor: null,
   trafficDensity: 0.5,
   hospitalRecommendation: null,
   selectedHospital: null,
@@ -92,8 +105,10 @@ function normalizeSnapshot(snapshot: any): Partial<AppState> {
     transcript: snapshot?.transcript ?? "",
     distance: snapshot?.distance ?? null,
     etaSeconds: snapshot?.etaSeconds ?? snapshot?.eta_seconds ?? null,
+    metresLeft: snapshot?.metres_left ?? null,
     preemptionCount: snapshot?.preemptionCount ?? 0,
-    rlDecision: snapshot?.rl_decision ?? null,
+    signalTiming: snapshot?.signal_timing ?? null,
+    corridor: snapshot?.corridor ?? null,
     trafficDensity: snapshot?.traffic_density ?? 0.5,
     hospitalRecommendation: snapshot?.hospital_recommendation ?? null,
     selectedHospital: snapshot?.selected_hospital ?? null,
@@ -181,8 +196,8 @@ export function useSocket() {
       setState((prev) => ({ ...prev, caseStatus: data.status }));
       addLogEntry("STATUS_UPDATE", `Case status shifted to ${data.status.replace(/_/g, " ")}`);
     };
-    const onEtaUpdate = (data: { etaSeconds: number | null }) => {
-      setState((prev) => ({ ...prev, etaSeconds: data.etaSeconds }));
+    const onEtaUpdate = (data: { etaSeconds: number | null; metresLeft?: number }) => {
+      setState((prev) => ({ ...prev, etaSeconds: data.etaSeconds, metresLeft: data.metresLeft ?? prev.metresLeft }));
     };
     const onSmsDispatch = (data: any) => addLogEntry("SMS_SENT", `${data.ambulance} driver notified`);
     const onSignalUpdate = (signalData: any) => {
@@ -192,19 +207,24 @@ export function useSocket() {
         latency: signalData.latency_ms,
         preemptionCount: signalData.state === "GREEN" ? prev.preemptionCount + 1 : prev.preemptionCount,
       }));
-      if (signalData.state === "GREEN") {
-        addLogEntry("SIGNAL_GREEN", `Intersection PREEMPTED — Latency ${signalData.latency_ms}ms`);
-      } else if (signalData.state === "RED") {
-        addLogEntry("SIGNAL_RESET", "Intersection returned to RED mode");
-      }
     };
     const onTranscript = (data: { text: string }) => setState((prev) => ({ ...prev, transcript: data.text }));
     const onMedicalBrief = (brief: any) => {
       setState((prev) => ({ ...prev, brief }));
       addLogEntry("MEDICAL_BRIEF", "AI medical brief generated");
     };
-    const onRlDecision = (data: RlDecision) => {
-      setState((prev) => ({ ...prev, rlDecision: data, trafficDensity: data.traffic_density }));
+    const onSignalTiming = (data: SignalTiming) => {
+      setState((prev) => ({ ...prev, signalTiming: data, trafficDensity: data.traffic }));
+    };
+    const onCorridorUpdate = (data: Corridor) => {
+      const before = stateRef.current.corridor?.junctions ?? [];
+      data.junctions.forEach((light, i) => {
+        if (light.state === "OPEN" && before[i]?.state !== "OPEN") {
+          addLogEntry("LIGHT_OPENED", `Light ${i + 1} of ${data.total} is green for the ambulance`);
+        }
+      });
+      stateRef.current = { ...stateRef.current, corridor: data };
+      setState((prev) => ({ ...prev, corridor: data }));
     };
     const onHospitalRecommendation = (data: HospitalRecommendation) => {
       setState((prev) => ({
@@ -234,7 +254,8 @@ export function useSocket() {
     socket.on("signal_update", onSignalUpdate);
     socket.on("transcript_update", onTranscript);
     socket.on("medical_brief", onMedicalBrief);
-    socket.on("rl_decision", onRlDecision);
+    socket.on("signal_timing", onSignalTiming);
+    socket.on("corridor_update", onCorridorUpdate);
     socket.on("hospital_recommendation", onHospitalRecommendation);
     socket.on("hospital_selected", onHospitalSelected);
 
@@ -254,7 +275,8 @@ export function useSocket() {
       socket.off("signal_update", onSignalUpdate);
       socket.off("transcript_update", onTranscript);
       socket.off("medical_brief", onMedicalBrief);
-      socket.off("rl_decision", onRlDecision);
+      socket.off("signal_timing", onSignalTiming);
+      socket.off("corridor_update", onCorridorUpdate);
       socket.off("hospital_recommendation", onHospitalRecommendation);
       socket.off("hospital_selected", onHospitalSelected);
       socket.disconnect();
@@ -270,11 +292,10 @@ export function useSocket() {
     return () => window.clearInterval(timer);
   }, [refreshSnapshot]);
 
-  // Emit traffic density to backend RL engine via Socket.IO
   const setTrafficDensity = useCallback((density: number) => {
     const socket = getSocket();
     if (socket?.connected) {
-      socket.emit("rl_set_density", { density });
+      socket.emit("traffic_level", { level: density });
     }
     setState((prev) => ({ ...prev, trafficDensity: density }));
   }, []);

@@ -1,89 +1,41 @@
 "use client"
 
+import type { Corridor } from "@/hooks/use-socket"
+
 interface CorridorBarProps {
-  signal: "RED" | "AMBER" | "GREEN"
+  corridor: Corridor | null
   distance: number | null
-  triggerDistance?: number
 }
 
-export function CorridorBar({ signal, distance, triggerDistance }: CorridorBarProps) {
-  const isGreen = signal === "GREEN"
-  const isAmber = signal === "AMBER"
+/** The driver's view of the lights ahead: one mark per light, and the distance to the next one. */
+export function CorridorBar({ corridor, distance }: CorridorBarProps) {
+  const open = corridor?.junctions.some((light) => light.state === "OPEN") ?? false
+  const next = corridor?.next ?? null
 
-  const progressPct = distance != null && triggerDistance
-    ? Math.max(0, Math.min(100, (1 - distance / (triggerDistance * 2)) * 100))
-    : null
+  let message = "No route yet"
+  if (corridor?.off_route) message = "Off the route. Lights are back to normal"
+  else if (corridor && next === null) message = "All lights passed"
+  else if (corridor && open) message = `Light ${next} of ${corridor.total} is green`
+  else if (corridor) message = `Light ${next} of ${corridor.total} is next`
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height: "56px" }}>
-      {/* Background */}
-      <div
-        className={`absolute inset-0 transition-colors duration-700 ${
-          isGreen ? "bg-green/10" : isAmber ? "bg-amber/10" : "bg-red/5"
-        }`}
-      />
-
-      {/* Sweep animation for GREEN */}
-      {isGreen && (
-        <div
-          className="absolute inset-0 bg-gradient-to-r from-transparent via-green/25 to-transparent"
-          style={{
-            animation: "corridorSweep 1.5s ease-in-out infinite",
-          }}
-        />
-      )}
-
-      {/* Border glow */}
-      <div
-        className={`absolute inset-0 border-y-2 transition-colors duration-700 ${
-          isGreen ? "border-green/60" : isAmber ? "border-amber/40" : "border-red/20"
-        }`}
-      />
-
-      {/* Content */}
-      <div className="relative h-full flex items-center justify-between px-6">
-        {/* Left: Status */}
-        <div className="flex items-center gap-3">
-          <div
-            className={`w-3 h-3 rounded-full transition-colors duration-500 ${
-              isGreen ? "bg-green shadow-[0_0_12px_#4ade80]" :
-              isAmber ? "bg-amber-400 shadow-[0_0_8px_#f59e0b]" :
-              "bg-red shadow-[0_0_8px_#ff3b3b]"
-            } ${isGreen ? "animate-pulse" : ""}`}
+    <div className={`flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-y px-5 py-2 transition-colors duration-500 ${open ? "border-green/50 bg-green/15" : "border-border bg-bg2"}`}>
+      <p role="status" className={`min-w-52 text-base font-semibold ${open ? "text-green" : "text-text"}`}>{message}</p>
+      <ol aria-hidden className="flex flex-1 items-center gap-1.5">
+        {corridor?.junctions.map((light, i) => (
+          <li
+            key={i}
+            className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${
+              light.state === "OPEN" ? "bg-green" : light.state === "PASSED" ? "bg-text-muted" : "bg-red/40"
+            }`}
           />
-          <span className={`font-mono text-sm font-bold uppercase tracking-widest transition-colors duration-500 ${
-            isGreen ? "text-green" : isAmber ? "text-amber-400" : "text-red/70"
-          }`}>
-            {isGreen ? "🟢 GREEN CORRIDOR ACTIVE — PATH CLEAR" :
-             isAmber ? "🟡 SIGNAL TRANSITIONING" :
-             "🔴 RED — AWAITING PREEMPTION"}
-          </span>
-        </div>
-
-        {/* Right: Distance indicator */}
-        {distance != null && (
-          <div className="text-right">
-            <div className="font-mono text-xs text-text-muted uppercase tracking-wider">To Intersection</div>
-            <div className={`font-mono text-lg font-bold tabular-nums ${isGreen ? "text-green" : "text-text"}`}>
-              {distance > 1000 ? `${(distance / 1000).toFixed(1)}km` : `${distance}m`}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Progress bar (ambulance approach) */}
-      {progressPct != null && (
-        <div className="absolute bottom-0 left-0 h-0.5 bg-cyan/60 transition-all duration-1000"
-          style={{ width: `${progressPct}%` }}
-        />
+        ))}
+      </ol>
+      {distance != null && next !== null && (
+        <p className="min-w-20 text-right text-lg font-semibold tabular-nums text-text">
+          {distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${distance} m`}
+        </p>
       )}
-
-      <style jsx>{`
-        @keyframes corridorSweep {
-          0%   { transform: translateX(-100%); }
-          100% { transform: translateX(100%); }
-        }
-      `}</style>
     </div>
   )
 }

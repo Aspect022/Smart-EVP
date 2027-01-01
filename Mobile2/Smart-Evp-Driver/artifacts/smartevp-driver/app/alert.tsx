@@ -13,20 +13,12 @@ export default function AlertScreen() {
   const { driver, activeCase } = useAppContext();
   const [accepting, setAccepting] = useState(false);
 
-  // Fallback case for demo
-  const displayCase = activeCase || {
-    id: "CSE-8992",
-    severity: "CRITICAL",
-    location: "Koramangala 4th Block, Junction",
-    complaint: "Cardiac arrest reported by caller. Requires ALS unit immediately.",
-  };
-
   const flash = useRef(new Animated.Value(0)).current;
   const cardScale = useRef(new Animated.Value(0.96)).current;
 
   // EXACT OLD ANIMATION SYSTEM + Repeating Audio/Haptics
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
 
     const playNotification = () => {
       Vibration.vibrate([0, 350, 160, 350]);
@@ -80,7 +72,7 @@ export default function AlertScreen() {
     }
   };
 
-  if (!driver) {
+  if (!driver || !activeCase) {
     return null;
   }
 
@@ -105,20 +97,20 @@ export default function AlertScreen() {
               <Text style={styles.title}>Driver response required</Text>
             </View>
             <View style={styles.severityBadge}>
-              <Text style={styles.severityBadgeText}>{displayCase.severity}</Text>
+              <Text style={styles.severityBadgeText}>{activeCase.severity.toUpperCase()}</Text>
             </View>
           </View>
 
           <View style={styles.primaryBlock}>
             <Text style={styles.locationLabel}>LOCATION</Text>
-            <Text style={styles.locationValue}>{displayCase.location}</Text>
-            <Text style={styles.complaintText}>{displayCase.complaint}</Text>
+            <Text style={styles.locationValue}>{activeCase.location}</Text>
+            <Text style={styles.complaintText}>{activeCase.symptoms}</Text>
           </View>
 
           <View style={styles.infoRow}>
             <View style={styles.infoCard}>
               <Text style={styles.infoLabel}>CASE</Text>
-              <Text style={styles.infoValue}>#{displayCase.id}</Text>
+              <Text style={styles.infoValue}>#{activeCase.id}</Text>
             </View>
             <View style={styles.infoCard}>
               <Text style={styles.infoLabel}>UNIT</Text>
@@ -127,8 +119,7 @@ export default function AlertScreen() {
           </View>
 
           <Text style={styles.helperText}>
-            This dispatch was generated from the classified emergency call flow. Accept to open the live route,
-            corridor state, transcript, and patient brief.
+            An operator checked this call and sent it to you. Accept it to see the lights on your way and the patient details.
           </Text>
 
           <Pressable
@@ -136,7 +127,7 @@ export default function AlertScreen() {
             onPress={handleAccept}
             style={({ pressed }) => [styles.acceptButton, pressed && !accepting && styles.acceptButtonPressed]}
           >
-            <Text style={styles.acceptText}>{accepting ? "SYNCING..." : "ACCEPT AND OPEN LIVE CASE"}</Text>
+            <Text style={styles.acceptText}>{accepting ? "ACCEPTING" : "ACCEPT"}</Text>
           </Pressable>
         </Animated.View>
       </SafeAreaView>

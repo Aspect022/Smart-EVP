@@ -18,6 +18,9 @@ pyserial==3.5
 # ── Twilio (Emergency Call Intake) ────────────────────────────
 twilio==9.5.2
 
+# ── Junction simulation (signal_sim.py) ───────────────────────
+numpy>=1.26
+
 # ── HTTP Requests (HuggingFace ASR API + GPS replay) ──────────
 requests==2.32.3
 

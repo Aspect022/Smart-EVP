@@ -32,7 +32,7 @@ function HospitalReadinessContent() {
         consoleLabel="Hospital Station"
         connected={connected}
       />
-      <main className="h-[calc(100vh-97px)]">
+      <main className="h-[calc(100vh-97px)] max-lg:h-auto">
         <HospitalView
           brief={brief}
           transcript={transcript}

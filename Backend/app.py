@@ -6,8 +6,8 @@ All microservices communicate internally via MQTT; this server
 translates those events to real-time Socket.IO for the frontend.
 
 New in EdgeIQ Edition:
-  - RL decision forwarding (smartevp/signal/rl_decision → frontend)
-  - Frontend slider → MQTT traffic state relay (rl_set_density)
+  - Signal timing and every light on the route (smartevp/signal/timing, smartevp/corridor/status)
+  - Traffic slider → MQTT (traffic_level)
   - Intelligent hospital selection (Gemini primary / Gemma fallback)
   - Hospital override API (POST /api/hospital/select)
   - GPS fail-safe watchdog integrated in gps_processor.py
@@ -29,7 +29,7 @@ from flask_cors import CORS
 from call_intake import SEVERITIES, read_call
 from config import Config
 from audit_log import log_event, init_db
-from demo_route import eta_seconds, load_route, plan_drive
+from demo_route import eta_seconds, load_junctions, load_route, plan_drive
 
 # ── Optional Imports (graceful degradation) ───────────────────────────────
 try:
@@ -72,12 +72,14 @@ system_state = {
     "transcript": "",
     "distance": None,
     "eta_seconds": None,
+    "metres_left": None,           # along the road to the patient or the hospital
     "driver_status": "AVAILABLE",
     "driver": None,
     "accepted_case_id": None,
     "expo_push_tokens": [],
-    # ── RL State ────────────────────────────────────────────────────────
-    "rl_decision": None,          # latest RL model output
+    # ── Traffic lights ──────────────────────────────────────────────────
+    "signal_timing": None,        # how early to open a light, with the simulated waiting times
+    "corridor": None,             # every light on the active route and its state
     "traffic_density": 0.5,       # 0.0–1.0, driven by frontend slider
     # ── Hospital Selection ───────────────────────────────────────────────
     "hospital_recommendation": None,  # AI-ranked list from hospital_selector
@@ -134,6 +136,8 @@ def on_message(client, userdata, msg):
             system_state["case"] = payload
             system_state["case_status"] = "CALL_RECEIVED"
             system_state["eta_seconds"] = None
+            system_state["metres_left"] = None
+            system_state["corridor"] = None
             system_state["driver_status"] = "DISPATCHED"
             system_state["driver"] = None
             system_state["accepted_case_id"] = None
@@ -184,13 +188,20 @@ def on_message(client, userdata, msg):
                 f"{payload.get('driver_id', 'UNKNOWN')} accepted case {payload.get('case_id')}"
             )
 
-        elif topic == "smartevp/signal/rl_decision":
-            system_state["rl_decision"] = payload
-            if payload.get("traffic_density") is not None:
-                system_state["traffic_density"] = payload["traffic_density"]
-            event_name = "rl_decision"
+        elif topic == "smartevp/signal/timing":
+            system_state["signal_timing"] = payload
+            system_state["traffic_density"] = payload["traffic"]
+            event_name = "signal_timing"
+
+        elif topic == "smartevp/corridor/status":
+            system_state["corridor"] = payload
+            event_name = "corridor_update"
 
         elif topic == "smartevp/hospital/recommendation":
+            # A slow answer for an earlier patient must not decide where this one goes.
+            if payload.get("case_id") != (system_state["case"] or {}).get("id"):
+                logger.warning("Ignored a hospital answer for case %s", payload.get("case_id"))
+                return
             system_state["hospital_recommendation"] = payload
             if payload.get("recommended") and not system_state["selected_hospital"]:
                 system_state["selected_hospital"] = payload["recommended"]
@@ -266,7 +277,7 @@ def set_case_status(status, eta_seconds=None):
 def run_hospital_selection(patient_lat, patient_lng, case_data):
     """Run AI hospital selection and publish result to MQTT."""
     try:
-        result = select_best_hospital(patient_lat, patient_lng, case_data)
+        result = {**select_best_hospital(patient_lat, patient_lng, case_data), "case_id": case_data.get("id")}
         mqtt_client.publish(
             "smartevp/hospital/recommendation",
             json.dumps(result),
@@ -314,14 +325,13 @@ def send_expo_dispatch_notifications(case_payload):
 
 PATIENT = (12.9896, 77.5925)
 AMBULANCE_START = (13.0045, 77.5790)
-JUNCTION = (Config.TARGET_LAT, Config.TARGET_LNG)
 STEP_SECONDS = 0.5
 demo_run = 0
 
 
 def new_demo_case():
     return {
-        "id": f"C{int(time.time() % 10000):04d}",
+        "id": f"C{int(time.time() * 10 % 100000):05d}",
         "severity": "CRITICAL",
         "location": "Vasanth Nagar, Bengaluru",
         "complaint": "Heart attack patient, chest pain, unconscious",
@@ -335,7 +345,7 @@ def new_demo_case():
 def drive(route, seconds, run):
     """Feed simulated GPS along a route. Stops when a newer demo starts."""
     steps = int(seconds / STEP_SECONDS)
-    for i, (lat, lng, metres_left) in enumerate(plan_drive(route, steps, JUNCTION)):
+    for i, (lat, lng, metres_left) in enumerate(plan_drive(route, steps)):
         if run != demo_run:
             return
         speed = 22 if i < 4 or i > steps - 4 else round(38 + 5 * math.sin(i / 6))
@@ -343,8 +353,14 @@ def drive(route, seconds, run):
             "lat": lat, "lng": lng, "speed": speed, "id": "AMB-001", "ts": int(time.time() * 1000),
         }))
         system_state["eta_seconds"] = eta_seconds(metres_left)
-        socketio.emit("eta_update", {"etaSeconds": system_state["eta_seconds"]})
+        system_state["metres_left"] = int(metres_left)
+        socketio.emit("eta_update", {"etaSeconds": system_state["eta_seconds"], "metresLeft": system_state["metres_left"]})
         time.sleep(STEP_SECONDS)
+
+
+def open_route(name, route):
+    """Tell gps_processor.py which road the ambulance takes and which lights are on it."""
+    mqtt_client.publish("smartevp/route/active", json.dumps({"route": route, "junctions": load_junctions(name)}), qos=1)
 
 
 def send_case_to_hospital():
@@ -360,6 +376,7 @@ def send_case_to_hospital():
         "hospitalRoute": route,
     }
     socketio.emit("case_update", system_state["case"])
+    open_route(hospital["id"], route)
     return route
 
 
@@ -371,7 +388,9 @@ def run_demo_journey():
     set_case_status("DISPATCHED")
     time.sleep(3)
     set_case_status("EN_ROUTE_PATIENT")
-    drive(load_route("to_patient", AMBULANCE_START, PATIENT), 20, run)
+    route = load_route("to_patient", AMBULANCE_START, PATIENT)
+    open_route("to_patient", route)
+    drive(route, 20, run)
     if run != demo_run:
         return
 
@@ -383,7 +402,7 @@ def run_demo_journey():
 
     mqtt_client.publish("smartevp/command/process_audio", json.dumps({"action": "start"}))
     set_case_status("EN_ROUTE_HOSPITAL")
-    drive(route, 45, run)
+    drive(route, 75, run)
     if run == demo_run:
         set_case_status("ARRIVING")
 
@@ -439,7 +458,8 @@ def get_mobile_state():
         "medical_brief": medical_brief,
         "transcript": system_state.get("transcript", ""),
         "distance_m": system_state.get("distance"),
-        "eta_seconds": estimate_eta_seconds(),
+        "corridor": system_state.get("corridor"),
+        "eta_seconds": system_state.get("eta_seconds") if system_state.get("eta_seconds") is not None else estimate_eta_seconds(),
         "driver_status": system_state.get("driver_status", "AVAILABLE"),
         "driver": system_state.get("driver"),
         "gps": system_state.get("gps"),
@@ -511,6 +531,7 @@ def reset_state():
     system_state["brief"] = None
     system_state["transcript"] = ""
     system_state["distance"] = None
+    system_state["metres_left"] = None
     system_state["latency"] = None
     system_state["case_status"] = "CALL_RECEIVED"
     system_state["eta_seconds"] = None
@@ -518,14 +539,13 @@ def reset_state():
     system_state["driver"] = None
     system_state["accepted_case_id"] = None
     system_state["expo_push_tokens"] = system_state.get("expo_push_tokens", [])
-    # Reset RL and hospital state
-    system_state["rl_decision"] = None
-    system_state["traffic_density"] = 0.5
+    system_state["corridor"] = None
     system_state["hospital_recommendation"] = None
     system_state["selected_hospital"] = None
     with eta_countdown_lock:
         eta_countdown_version += 1
 
+    mqtt_client.publish("smartevp/route/active", json.dumps({}))
     mqtt_client.publish("smartevp/signal/reset", json.dumps({"reason": "api_reset"}))
     socketio.emit("demo_reset", system_state)
     logger.info("System state reset via API")
@@ -659,18 +679,12 @@ def handle_disconnect():
     logger.info(f"Client disconnected: {request.sid}")
 
 
-@socketio.on("rl_set_density")
-def handle_rl_set_density(data):
-    """Frontend slider → MQTT → RL inference engine."""
-    density = float(data.get("density", 0.5))
-    density = max(0.0, min(1.0, density))
-    system_state["traffic_density"] = density
-    mqtt_client.publish(
-        "smartevp/rl/traffic_state",
-        json.dumps({"density": density, "ts": int(time.time() * 1000)}),
-        qos=0,
-    )
-    logger.debug(f"Traffic density set to {density:.2f} via frontend slider")
+@socketio.on("traffic_level")
+def handle_traffic_level(data):
+    """Traffic slider in the control room."""
+    level = max(0.0, min(1.0, float(data.get("level", 0.5))))
+    system_state["traffic_density"] = level
+    mqtt_client.publish("smartevp/traffic/level", json.dumps({"level": level}))
 
 
 # ── Main ──────────────────────────────────────────────────────────────────

@@ -20,8 +20,8 @@ export function ConsoleHeader({
   statusContent,
 }: ConsoleHeaderProps) {
   return (
-    <header className="border-b border-border bg-bg px-6 py-4">
-      <div className="mx-auto flex max-w-[1600px] items-start justify-between gap-6">
+    <header className="border-b border-border bg-bg px-6 py-4 max-sm:px-4">
+      <div className="mx-auto flex max-w-[1600px] items-start justify-between gap-6 max-lg:flex-col max-lg:gap-4">
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-3">
             <span className="rounded-sm border border-border bg-bg2 px-2 py-1 text-[10px] font-mono uppercase tracking-[0.2em] text-text-muted">
@@ -42,9 +42,9 @@ export function ConsoleHeader({
           {subtitle ? <p className="mt-1 max-w-2xl text-sm text-text-dim">{subtitle}</p> : null}
         </div>
 
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 max-lg:flex-wrap">
           {statusContent}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/?demo=1"
               className="inline-flex items-center gap-2 rounded-sm border border-border bg-bg2 px-3 py-2 text-xs font-mono uppercase tracking-[0.18em] text-text-dim transition-colors hover:border-border2 hover:text-text"

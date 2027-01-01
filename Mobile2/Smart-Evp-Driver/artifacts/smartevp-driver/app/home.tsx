@@ -18,7 +18,7 @@ import { GlassCard } from "@/src/components/GlassCard";
 import { LiveDot } from "@/src/components/LiveDot";
 import { MetricCard } from "@/src/components/MetricCard";
 import { SectionLabel } from "@/src/components/SectionLabel";
-import { BACKEND_IP } from "@/src/config";
+import { BACKEND_URL } from "@/src/config";
 import {
   useAppContext,
   type Language,
@@ -239,7 +239,7 @@ export default function HomeScreen() {
               <Text
                 style={[styles.systemValue, { color: colors.cyan }]}
               >
-                {BACKEND_IP}:8080
+                {BACKEND_URL}
               </Text>
             </View>
 

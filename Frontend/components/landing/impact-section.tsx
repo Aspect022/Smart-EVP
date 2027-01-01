@@ -2,36 +2,12 @@
 
 import { useRef, useEffect, useState } from "react"
 
+// From Backend/signal_policy.json at 50% traffic and 40 km/h, and Backend/routes/junctions.json.
 const impacts = [
-  {
-    value: 25,
-    suffix: "%",
-    label: "Response Time",
-    sublabel: "Reduction",
-    color: "green",
-  },
-  {
-    value: 4,
-    suffix: " min",
-    label: "Saved Per",
-    sublabel: "Emergency",
-    color: "cyan",
-  },
-  {
-    value: 1.5,
-    prefix: "₹",
-    suffix: "L",
-    label: "Per Intersection",
-    sublabel: "vs ₹8–15L",
-    color: "amber",
-  },
-  {
-    value: 99.9,
-    suffix: "%",
-    label: "Authentication",
-    sublabel: "Accuracy",
-    color: "purple",
-  },
+  { value: 14, suffix: "", label: "Traffic lights", sublabel: "on the demo route", color: "amber" },
+  { value: 18, suffix: " s", label: "Wait per light", sublabel: "without help", color: "red" },
+  { value: 1, suffix: " s", label: "Wait per light", sublabel: "with the light opened", color: "green" },
+  { value: 10, suffix: " km", label: "From the patient", sublabel: "to the heart hospital", color: "cyan" },
 ]
 
 function AnimatedCounter({ 
@@ -115,9 +91,13 @@ export function ImpactSection() {
           <span className="eyebrow">07 — Impact</span>
         </div>
 
-        <h2 className="font-sans font-bold text-3xl md:text-4xl text-text mb-16">
-          Numbers that matter.
+        <h2 className="font-sans font-bold text-3xl md:text-4xl text-text mb-4">
+          What the simulation says.
         </h2>
+
+        <p className="mb-16 max-w-2xl text-text-dim">
+          Average of 300 simulated runs per light, in half full traffic. None of this has been measured on a real road.
+        </p>
 
         {/* Impact Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
@@ -147,7 +127,7 @@ export function ImpactSection() {
               >
                 <AnimatedCounter 
                   value={impact.value} 
-                  prefix={impact.prefix}
+                  
                   suffix={impact.suffix}
                   isVisible={isVisible}
                 />

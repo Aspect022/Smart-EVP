@@ -10,8 +10,8 @@ import {
 } from "lucide-react"
 
 import { MapPanel, type TrackedAmbulance } from "@/components/dashboard/map-panel"
-import { RlPanel } from "@/components/dashboard/rl-panel"
-import type { RlDecision, Hospital } from "@/hooks/use-socket"
+import { SignalTimingPanel } from "@/components/dashboard/signal-timing"
+import type { Corridor, Hospital, SignalTiming } from "@/hooks/use-socket"
 
 interface AdminViewProps {
   gps: any
@@ -26,8 +26,9 @@ interface AdminViewProps {
   preemptionCount: number
   intersectionCoords: { lat: number; lng: number }
   handleStartDemo: () => Promise<void>
-  // RL props
-  rlDecision: RlDecision | null
+  signalTiming: SignalTiming | null
+  corridor: Corridor | null
+  metresLeft: number | null
   trafficDensity: number
   onDensityChange: (density: number) => void
   selectedHospital?: Hospital | null
@@ -46,7 +47,9 @@ export function AdminView({
   preemptionCount,
   intersectionCoords,
   handleStartDemo,
-  rlDecision,
+  signalTiming,
+  corridor,
+  metresLeft,
   trafficDensity,
   onDensityChange,
   selectedHospital,
@@ -121,9 +124,9 @@ export function AdminView({
         tone: connected ? "text-green" : "text-red",
       },
       {
-        label: "Signal",
-        value: signal,
-        tone: signal === "GREEN" ? "text-green" : signal === "AMBER" ? "text-amber" : "text-red",
+        label: "Lights",
+        value: activeCase && corridor ? `${corridor.passed} of ${corridor.total} passed` : "Normal",
+        tone: signal === "GREEN" ? "text-green" : "text-text",
       },
       {
         label: "Brief",
@@ -136,7 +139,7 @@ export function AdminView({
         tone: transcript ? "text-cyan" : "text-text",
       },
     ]
-  }, [connected, medicalBrief, signal, transcript])
+  }, [activeCase, connected, corridor, medicalBrief, signal, transcript])
 
   const mapStatusItems = useMemo(() => {
     return [
@@ -165,9 +168,9 @@ export function AdminView({
   }, [selectedAmbulanceId, trackedAmbulances])
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-hidden bg-bg">
-      <div className="flex flex-1 overflow-hidden">
-        <div className="relative min-w-0 flex-[1.32] border-r border-border">
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-bg max-lg:h-auto max-lg:overflow-visible">
+      <div className="flex flex-1 overflow-hidden max-lg:flex-col max-lg:overflow-visible">
+        <div className="relative min-w-0 flex-[1.32] border-r border-border max-lg:h-[420px] max-lg:flex-none max-lg:border-r-0">
           <MapPanel
             gpsData={gps}
             signalState={signal}
@@ -176,10 +179,12 @@ export function AdminView({
             selectedAmbulanceId={selectedAmbulanceId}
             activeCase={activeCase}
             caseStatus={caseStatus}
-            triggerDistance={rlDecision?.trigger_distance_m}
+            triggerDistance={signalTiming?.trigger_distance_m}
+            corridor={corridor}
+            metresLeft={metresLeft}
           />
 
-          <div className="absolute left-4 top-1/2 z-[1000] -translate-y-1/2 rounded-sm border border-border bg-bg/92 p-2 shadow-lg backdrop-blur">
+          <div className="absolute left-4 top-1/2 z-[1000] -translate-y-1/2 max-lg:hidden rounded-sm border border-border bg-bg/92 p-2 shadow-lg backdrop-blur">
             <div className="space-y-2">
               {mapStatusItems.map((item) => {
                 const Icon = item.icon
@@ -222,7 +227,7 @@ export function AdminView({
           </div>
         </div>
 
-        <div className="grid h-full w-[520px] grid-cols-[272px_248px] border-r border-border bg-bg2">
+        <div className="grid h-full w-[520px] grid-cols-[272px_248px] border-r border-border bg-bg2 max-lg:h-auto max-lg:w-full max-lg:grid-cols-1 max-lg:border-r-0">
           <div className="flex min-h-0 flex-col border-r border-border">
             {/* Trigger Demo — pinned at top */}
             <div className="shrink-0 border-b border-border bg-bg px-4 py-3">
@@ -235,13 +240,12 @@ export function AdminView({
               </button>
             </div>
 
-            {/* EdgeIQ — fills remaining height, fully scrollable */}
             <div className="flex-1 min-h-0 overflow-y-auto">
-              <RlPanel
-                rlDecision={rlDecision}
-                trafficDensity={trafficDensity}
-                onDensityChange={onDensityChange}
-                connected={connected}
+              <SignalTimingPanel
+                timing={signalTiming}
+                corridor={activeCase ? corridor : null}
+                traffic={trafficDensity}
+                onTrafficChange={onDensityChange}
               />
             </div>
           </div>
@@ -288,10 +292,7 @@ export function AdminView({
                   <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted">
                     Ambulance Fleet
                   </div>
-                  <div className="mt-1 text-sm text-text-dim">Select any unit to follow it on the map.</div>
-                </div>
-                <div className="rounded-sm border border-border bg-bg2 px-2 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-text">
-                  {trackedAmbulances.length} Live
+                  <div className="mt-1 text-xs text-text-dim">1 live, {trackedAmbulances.length - 1} simulated. Select one to follow it.</div>
                 </div>
               </div>
 

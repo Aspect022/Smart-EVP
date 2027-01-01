@@ -181,11 +181,16 @@ export function HospitalView({
     if (didCreate) {
       const incomingName = buildPatientName(activeCase, brief, 0)
       setSelectedCaseId(caseId)
-      setAlertMessage(`Control room linked ${incomingName} to this hospital`)
-      const timeout = window.setTimeout(() => setAlertMessage(""), 4200)
-      return () => window.clearTimeout(timeout)
+      setAlertMessage(`${incomingName} is on the way here`)
     }
   }, [activeCase, caseStatus, etaSeconds, distance, brief, transcript])
+
+  // Kept apart from the live data above, which would restart the timer on every update.
+  useEffect(() => {
+    if (!alertMessage) return
+    const timeout = window.setTimeout(() => setAlertMessage(""), 8000)
+    return () => window.clearTimeout(timeout)
+  }, [alertMessage])
 
   useEffect(() => {
     if (cases.length === 0) {
@@ -296,7 +301,7 @@ export function HospitalView({
   }
 
   return (
-    <div className="h-full overflow-hidden bg-bg">
+    <div className="h-full overflow-hidden bg-bg max-lg:h-auto max-lg:overflow-visible">
       {alertMessage && (
         <div className="flex items-center gap-2 border-b border-red/40 bg-red/10 px-5 py-2">
           <AlertTriangle className="h-4 w-4 text-red" />
@@ -305,7 +310,7 @@ export function HospitalView({
       )}
 
       <div className="grid h-full min-h-0 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="min-h-0 overflow-y-auto border-r border-border px-6 py-5">
+        <section className="min-h-0 overflow-y-auto border-r border-border px-6 py-5 max-lg:border-r-0 max-sm:px-4">
           {selectedCase ? (
             <div className="grid gap-4">
               <div className="flex flex-wrap items-start justify-between gap-4 rounded-sm border border-border bg-bg2 p-4">
@@ -329,7 +334,7 @@ export function HospitalView({
                 </button>
               </div>
 
-              <div className="grid gap-3 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <div className="rounded-sm border border-border bg-bg2 p-4">
                   <div className="mb-2 text-xs font-mono uppercase tracking-[0.18em] text-text-muted">ETA</div>
                   <div className="font-mono text-2xl text-text">{formatEta(selectedCase.etaSeconds)}</div>
