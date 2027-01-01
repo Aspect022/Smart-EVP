@@ -6,6 +6,7 @@ from twilio.rest import Client
 from flask import Blueprint, request, url_for
 import paho.mqtt.publish as publish
 
+from call_intake import read_call
 from config import Config
 
 logger = logging.getLogger("SmartEVP.Intake")
@@ -76,21 +77,10 @@ def handle_speech():
         dispatch_ambulance("CRITICAL", "Unknown", "No voice input received")
         return str(resp)
         
-    speech_lower = speech_result.lower()
-    
-    # Simple NLP logic
-    severity = "STANDARD"
-    if any(word in speech_lower for word in ["heart", "breath", "unconscious", "blood", "chest"]):
-        severity = "CRITICAL"
-        
-    location = "Unknown"
-    if "btm layout" in speech_lower: location = "BTM Layout, Bengaluru"
-    elif "koramangala" in speech_lower: location = "Koramangala, Bengaluru"
-    elif "madiwala" in speech_lower: location = "Madiwala, Bengaluru"
-    elif "jayanagar" in speech_lower: location = "Jayanagar, Bengaluru"
-    else: location = "Bengaluru City"
-    
+    # Twilio waits 15 seconds at most, so the AI gets less than that
+    details = read_call(speech_result, timeout=5)
+
     resp.say("Emergency recorded. An ambulance has been dispatched.")
-    dispatch_ambulance(severity, location, speech_result)
+    dispatch_ambulance(details["severity"], details["location"], details["complaint"])
     
     return str(resp)

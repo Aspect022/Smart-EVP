@@ -26,6 +26,7 @@ from flask import Flask, request, jsonify
 from flask_socketio import SocketIO
 from flask_cors import CORS
 
+from call_intake import SEVERITIES, read_call
 from config import Config
 from audit_log import log_event, init_db
 from demo_route import eta_seconds, load_route, plan_drive
@@ -578,10 +579,26 @@ def receive_gps():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/api/call/read", methods=["POST"])
+def read_emergency_call():
+    """Fill in a case from what a caller said. Nothing is dispatched yet."""
+    text = (request.get_json(silent=True) or {}).get("text")
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({"error": "Missing text"}), 400
+    return jsonify(read_call(text))
+
+
 @app.route("/demo/trigger", methods=["POST"])
 def trigger_demo_case():
-    """Trigger a complete demo case without Twilio."""
+    """Start a demo case. Details from a call replace the sample ones. The map and the drive stay the same."""
     demo_case = new_demo_case()
+    details = request.get_json(silent=True) or {}
+    if details.get("severity") in SEVERITIES:
+        demo_case["severity"] = details["severity"]
+    for field in ("complaint", "location", "patient"):
+        value = details.get(field)
+        if isinstance(value, str) and value.strip():
+            demo_case[field] = value.strip()[:120]
     mqtt_client.publish("smartevp/dispatch/case", json.dumps(demo_case))
     threading.Thread(target=run_demo_journey, daemon=True).start()
     return jsonify({"status": "demo_started", "case": demo_case})

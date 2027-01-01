@@ -7,6 +7,7 @@ interface CaseData {
   severity: "CRITICAL" | "HIGH" | "MEDIUM"
   location: string
   complaint: string
+  patient?: string
   ambulanceId: string
   timestamp: number
 }
@@ -74,6 +75,7 @@ export function CaseCard({ caseData }: CaseCardProps) {
                 Complaint
               </div>
               <div className="mt-1 text-text-dim">{caseData.complaint}</div>
+              {caseData.patient && <div className="mt-1 text-text-dim">Patient: {caseData.patient}</div>}
             </div>
           </div>
           <div className="flex items-start gap-3">
