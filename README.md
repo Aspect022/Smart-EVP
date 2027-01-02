@@ -6,9 +6,9 @@
 **Version:** 1.0  
 **Domain:** Edge AI, IoT, Distributed Systems, Emergency Response Infrastructure
 
-[![Watch the SmartEVP+ demo](Docs/demo-cover.jpg)](https://jayeshrl.vercel.app/demos/smartevp.mp4)
+[![Watch the SmartEVP+ demo](Docs/demo-cover.jpg)](https://jayeshrl.vercel.app/projects?project=smartevp)
 
-[Watch the demo](https://jayeshrl.vercel.app/demos/smartevp.mp4) (3:42).
+[Watch the demo](https://jayeshrl.vercel.app/projects?project=smartevp) (3:42).
 
 ## What runs today
 
